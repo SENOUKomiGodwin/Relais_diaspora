@@ -70,15 +70,3 @@ relais-diaspora/
 - Le contrat `openapi.yaml` est mis à jour dans le même commit que la route concernée.
 - Une tâche est terminée quand le code est relu, les tests passent, le contrat est à jour et la fonction tourne dans Docker.
 
-## Avancement
-
-| Jour | Thème | État |
-|---|---|---|
-| J1 | Conception | En cours |
-| J2 | Socle, Docker, CI | À faire |
-| J3 | Demandes et offres | À faire |
-| J4 | Suivi et remise | À faire |
-| J5 | Chat et détection | À faire |
-| J6 | Paiement | À faire |
-| J7 | Appels et qualité | À faire |
-| J8 | Livraison et soutenance | À faire |
