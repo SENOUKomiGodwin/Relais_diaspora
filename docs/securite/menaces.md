@@ -1,6 +1,6 @@
 # Tableau des menaces et parades (STRIDE)
 
-Projet Relais Diaspora · J1 · version 0.1, à compléter avec le binôme.
+Projet Relais Diaspora · 
 
 **STRIDE** : S = usurpation d'identité · T = altération · R = répudiation (nier une action) · I = fuite d'information · D = déni de service · E = élévation de privilèges.
 
