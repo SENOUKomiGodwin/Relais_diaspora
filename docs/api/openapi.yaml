@@ -1,0 +1,425 @@
+openapi: 3.0.3
+info:
+  title: Relais Diaspora API
+  version: 0.1.0
+  description: >
+    API REST de la plateforme Relais Diaspora. Aucune réponse ne contient
+    le téléphone ni l'e-mail d'un autre utilisateur. Montants en entiers XOF.
+servers:
+  - url: https://localhost/api/v1
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Requests
+  - name: Offers
+  - name: Missions
+  - name: Chat
+  - name: Call
+  - name: Payments
+  - name: Backoffice
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Créer un compte
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterInput'
+      responses:
+        '201':
+          description: Compte créé, OTP simulé envoyé
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Connexion (e-mail, mot de passe, puis OTP simulé)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+                otp: { type: string, example: '123456' }
+      responses:
+        '200':
+          description: Jeton Sanctum
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  user: { $ref: '#/components/schemas/PublicUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /requests:
+    get:
+      tags: [Requests]
+      summary: Lister les demandes visibles par l'utilisateur
+      parameters:
+        - { name: type, in: query, schema: { $ref: '#/components/schemas/RequestType' } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+      responses:
+        '200':
+          description: Liste paginée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Request' }
+    post:
+      tags: [Requests]
+      summary: Publier une demande (client)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RequestInput' }
+      responses:
+        '201':
+          description: Demande publiée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Request' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /requests/{id}/offers:
+    post:
+      tags: [Offers]
+      summary: Proposer une offre (intervenant validé)
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [price_xof, delay_hours]
+              properties:
+                price_xof: { type: integer, minimum: 1, example: 15000 }
+                delay_hours: { type: integer, minimum: 1, example: 24 }
+                message: { type: string, description: Filtré par le moteur de détection }
+      responses:
+        '201': { description: Offre créée }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Offre déjà déposée }
+  /requests/{id}/offers/{offerId}/accept:
+    post:
+      tags: [Offers]
+      summary: Choisir une offre (client) et créer la mission
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: offerId, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        '201':
+          description: Mission créée
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Mission' }
+  /missions/{id}/steps:
+    post:
+      tags: [Missions]
+      summary: Déclarer une étape avec preuve
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: '#/components/schemas/MissionStatus' }
+                note: { type: string }
+                proof: { type: string, format: binary }
+      responses:
+        '201': { description: Étape enregistrée }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Transition interdite }
+  /missions/{id}/delivery-code/validate:
+    post:
+      tags: [Missions]
+      summary: Valider la remise avec le code à usage unique
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, example: '482915' }
+      responses:
+        '200': { description: Livraison validée }
+        '422': { description: Code invalide ou expiré }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /missions/{id}/messages:
+    get:
+      tags: [Chat]
+      summary: Historique du chat de la mission
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: Messages (texte déjà masqué)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Message' }
+    post:
+      tags: [Chat]
+      summary: Envoyer un message (analysé côté serveur avant diffusion)
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string, maxLength: 2000 }
+      responses:
+        '201':
+          description: Message diffusé, éventuellement masqué
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { $ref: '#/components/schemas/Message' }
+                  warning: { type: string, nullable: true, description: Rappel de la politique si détection }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /missions/{id}/call-token:
+    post:
+      tags: [Call]
+      summary: Jeton LiveKit de courte durée (participants uniquement)
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: Jeton et URL de la salle
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token: { type: string }
+                  room: { type: string }
+                  expires_in: { type: integer, example: 300 }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /payments:
+    post:
+      tags: [Payments]
+      summary: Lancer le paiement d'une mission
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mission_id]
+              properties:
+                mission_id: { type: string, format: uuid }
+      responses:
+        '201':
+          description: Paiement initié
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '200': { description: Rejeu idempotent, même résultat }
+  /payments/{id}/confirm:
+    post:
+      tags: [Payments]
+      summary: Confirmer (client = remise validée, intervenant = réception)
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                otp: { type: string }
+      responses:
+        '200':
+          description: Nouvel état du paiement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '409': { description: Transition interdite }
+  /webhooks/psp:
+    post:
+      tags: [Payments]
+      security: []
+      summary: Notification signée du simulateur de prestataire
+      parameters:
+        - { name: X-Signature, in: header, required: true, schema: { type: string }, description: HMAC SHA-256 du corps }
+        - { name: X-Timestamp, in: header, required: true, schema: { type: integer } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, payment_id, type]
+              properties:
+                event_id: { type: string }
+                payment_id: { type: string, format: uuid }
+                type: { type: string, enum: [funds_received, payout_sent, failed] }
+      responses:
+        '200': { description: Traité ou déjà traité (idempotent) }
+        '401': { description: Signature ou horodatage invalide }
+  /backoffice/providers/{id}/validate:
+    post:
+      tags: [Backoffice]
+      summary: Valider ou refuser un intervenant (responsable)
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approved: { type: boolean }
+      responses:
+        '200': { description: Décision enregistrée }
+        '403': { $ref: '#/components/responses/Forbidden' }
+  /backoffice/alerts:
+    get:
+      tags: [Backoffice]
+      summary: Liste des alertes de détection
+      responses:
+        '200': { description: Alertes ouvertes }
+  /backoffice/disputes/{id}/decide:
+    post:
+      tags: [Backoffice]
+      summary: Trancher un litige (verser ou rembourser)
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [release, refund] }
+                comment: { type: string }
+      responses:
+        '200': { description: Décision tracée }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Unauthorized:
+      description: Non authentifié
+    Forbidden:
+      description: Droit insuffisant sur cet objet
+    ValidationError:
+      description: Données invalides
+    TooManyRequests:
+      description: Limite de débit atteinte
+  schemas:
+    RequestType:
+      type: string
+      enum: [course, service, maison, construction]
+    MissionStatus:
+      type: string
+      enum: [publiee, attribuee, en_cours, preuve_deposee, en_route, livree, confirmee, annulee]
+    RegisterInput:
+      type: object
+      required: [pseudo, email, phone, password, role, consent]
+      properties:
+        pseudo: { type: string }
+        email: { type: string, format: email }
+        phone: { type: string }
+        password: { type: string, minLength: 10 }
+        role: { type: string, enum: [client, intervenant] }
+        consent: { type: boolean, description: Consentement loi 2019-014 }
+    PublicUser:
+      type: object
+      description: Aucun e-mail ni téléphone dans ce schéma.
+      properties:
+        id: { type: string, format: uuid }
+        pseudo: { type: string }
+        role: { type: string }
+    RequestInput:
+      type: object
+      required: [type, title, description, location]
+      properties:
+        type: { $ref: '#/components/schemas/RequestType' }
+        title: { type: string }
+        description: { type: string }
+        location: { type: string }
+        deadline_at: { type: string, format: date-time }
+        budget_max_xof: { type: integer, minimum: 1 }
+        items:
+          type: array
+          description: Courses uniquement
+          items:
+            type: object
+            properties:
+              label: { type: string }
+              quantity: { type: integer }
+        details:
+          type: object
+          description: Champs propres au type, validés côté serveur
+    Request:
+      allOf:
+        - $ref: '#/components/schemas/RequestInput'
+        - type: object
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string }
+            client: { $ref: '#/components/schemas/PublicUser' }
+    Mission:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/MissionStatus' }
+        client: { $ref: '#/components/schemas/PublicUser' }
+        provider: { $ref: '#/components/schemas/PublicUser' }
+    Message:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        sender: { $ref: '#/components/schemas/PublicUser' }
+        body: { type: string }
+        masked: { type: boolean }
+        created_at: { type: string, format: date-time }
+    Payment:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        amount_xof: { type: integer }
+        status:
+          type: string
+          enum: [initie, attente_fonds, sequestre, versement_envoye, attente_confirmation, cloture, litige, rembourse, echoue]
