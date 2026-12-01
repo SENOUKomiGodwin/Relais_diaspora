@@ -1,7 +1,5 @@
 # Fiches de décision d'architecture (ADR)
 
-Projet Relais Diaspora · J1 · à relire et valider avec le binôme.
-
 | N°      | Décision                                                   | Statut  |
 | ------- | ---------------------------------------------------------- | ------- |
 | ADR-001 | Monolithe modulaire, API d'abord                           | Accepté |
@@ -13,7 +11,7 @@ Projet Relais Diaspora · J1 · à relire et valider avec le binôme.
 
 ## ADR-001 · Monolithe modulaire, API d'abord
 
-**Contexte.** Le projet doit être livré en 8 jours par deux apprenants. Il couvre cinq domaines (Identité, Demandes, Messagerie, Modération, Paiement), et une application mobile utilisera la même API plus tard. Certaines opérations doivent être atomiques : créer une mission avec sa première étape, enregistrer un paiement avec ses écritures.
+**Contexte.** Le projet doit être livré en 8 jours . Il couvre cinq domaines (Identité, Demandes, Messagerie, Modération, Paiement), et une application mobile utilisera la même API plus tard. Certaines opérations doivent être atomiques : créer une mission avec sa première étape, enregistrer un paiement avec ses écritures.
 
 **Décision.** Une seule application Laravel, organisée en modules par domaine, avec quatre couches séparées : présentation, cas d'usage, domaine, infrastructure. Le déploiement lance plusieurs processus à partir du même code (API, Reverb, worker de files), mais il n'y a qu'une base de code et qu'une base de données. Toutes les fonctions passent par l'API REST `/api/v1`.
 
