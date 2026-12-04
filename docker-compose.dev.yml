@@ -1,0 +1,72 @@
+# Surcharge DÉVELOPPEMENT — ne pas utiliser seule.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#
+# Ce qu'elle change par rapport au docker-compose.yml de base :
+# - les services PHP sont buildés sur la cible `dev` du Dockerfile
+#   (image runtime + dépendances de développement : Pest, Larastan, Pint) ;
+# - le code source ./backend est monté dans les conteneurs (édition à chaud,
+#   tests Pest, tinker…) ;
+# - des volumes nommés remplacent les dossiers que le bind mount Windows
+#   rend non inscriptibles pour uid 1000 : vendor, bootstrap/cache,
+#   storage/framework et storage/logs.
+#
+# Conséquence : le code exécuté n'est PAS celui de l'image — la CI et Trivy
+# scannent l'image de production (cible runtime), pas ce montage.
+# Après `docker compose down -v` ou un changement de composer.lock :
+# recréer les volumes pour réinitialiser vendor depuis l'image dev.
+
+services:
+  api:
+    image: relais/backend:dev
+    build:
+      context: ./backend
+      target: dev
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+      - backend_bootstrap:/var/www/html/bootstrap/cache
+      - app_framework:/var/www/html/storage/framework
+      - app_logs:/var/www/html/storage/logs
+
+  reverb:
+    image: relais/backend:dev
+    build:
+      context: ./backend
+      target: dev
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+      - backend_bootstrap:/var/www/html/bootstrap/cache
+      - app_framework:/var/www/html/storage/framework
+      - app_logs:/var/www/html/storage/logs
+
+  worker:
+    image: relais/backend:dev
+    build:
+      context: ./backend
+      target: dev
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+      - backend_bootstrap:/var/www/html/bootstrap/cache
+      - app_framework:/var/www/html/storage/framework
+      - app_logs:/var/www/html/storage/logs
+
+  scheduler:
+    image: relais/backend:dev
+    build:
+      context: ./backend
+      target: dev
+    volumes:
+      - ./backend:/var/www/html
+      - backend_vendor:/var/www/html/vendor
+      - backend_bootstrap:/var/www/html/bootstrap/cache
+      - app_framework:/var/www/html/storage/framework
+      - app_logs:/var/www/html/storage/logs
+
+volumes:
+  backend_vendor:
+  backend_bootstrap:
+  app_framework:
+  app_logs:
