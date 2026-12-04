@@ -19,6 +19,20 @@ tags:
   - name: Payments
   - name: Backoffice
 paths:
+  /health:
+    get:
+      tags: [Auth]
+      security: []
+      summary: Sonde de santé (WAF → Nginx → API)
+      responses:
+        '200':
+          description: Service opérationnel
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
   /auth/register:
     post:
       tags: [Auth]
@@ -32,14 +46,24 @@ paths:
               $ref: '#/components/schemas/RegisterInput'
       responses:
         '201':
-          description: Compte créé, OTP simulé envoyé
+          description: Compte créé, OTP simulé envoyé (journalisé en local uniquement)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/PublicUser' }
         '422':
           $ref: '#/components/responses/ValidationError'
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /auth/login:
     post:
       tags: [Auth]
       security: []
-      summary: Connexion (e-mail, mot de passe, puis OTP simulé)
+      summary: >-
+        Connexion en deux temps : d'abord `{email, password}` (un OTP
+        simulé est émis, jamais renvoyé par l'API), puis le même appel
+        avec `otp` pour recevoir le jeton Sanctum.
       requestBody:
         required: true
         content:
@@ -50,19 +74,41 @@ paths:
               properties:
                 email: { type: string, format: email }
                 password: { type: string, format: password }
-                otp: { type: string, example: '123456' }
+                otp: { type: string, example: '123456', description: Obligatoire au second appel }
       responses:
         '200':
-          description: Jeton Sanctum
+          description: >-
+            Sans `otp` : OTP émis (`otp_sent`, `expires_in` en secondes).
+            Avec `otp` valide : jeton Sanctum et utilisateur public.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    properties:
+                      otp_sent: { type: boolean, example: true }
+                      expires_in: { type: integer, example: 300 }
+                  - type: object
+                    properties:
+                      token: { type: string }
+                      user: { $ref: '#/components/schemas/PublicUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Révoquer le jeton Sanctum courant
+      responses:
+        '200':
+          description: Jeton révoqué
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  token: { type: string }
-                  user: { $ref: '#/components/schemas/PublicUser' }
+                  message: { type: string }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
   /requests:
     get:
       tags: [Requests]
@@ -295,15 +341,31 @@ paths:
       summary: Valider ou refuser un intervenant (responsable)
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       requestBody:
+        required: true
         content:
           application/json:
             schema:
               type: object
+              required: [approved]
               properties:
                 approved: { type: boolean }
+                reason: { type: string, maxLength: 1000, description: Obligatoire si approved=false }
       responses:
-        '200': { description: Décision enregistrée }
+        '200':
+          description: Décision enregistrée et tracée dans audit_logs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  pseudo: { type: string }
+                  role: { type: string }
+                  validation_status: { type: string, enum: [en_attente, valide, refuse] }
+                  user_status: { type: string, enum: [en_attente, actif, restreint, suspendu] }
         '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Utilisateur sans profil intervenant }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /backoffice/alerts:
     get:
       tags: [Backoffice]
@@ -363,6 +425,7 @@ components:
         phone: { type: string }
         password: { type: string, minLength: 10 }
         role: { type: string, enum: [client, intervenant] }
+        kind: { type: string, enum: [livreur, prestataire, gardien], description: Type d'intervenant, optionnel }
         consent: { type: boolean, description: Consentement loi 2019-014 }
     PublicUser:
       type: object
