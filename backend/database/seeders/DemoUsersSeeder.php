@@ -6,6 +6,7 @@ use App\Domains\Identity\Domain\ProviderKind;
 use App\Domains\Identity\Domain\ProviderValidationStatus;
 use App\Domains\Identity\Domain\UserRole;
 use App\Domains\Identity\Domain\UserStatus;
+use App\Models\ProviderProfile;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
@@ -100,7 +101,7 @@ class DemoUsersSeeder extends Seeder
      *
      * @param  array<string, mixed>  $attributes
      */
-    private function providerProfile(User $user, array $attributes): \App\Models\ProviderProfile
+    private function providerProfile(User $user, array $attributes): ProviderProfile
     {
         $profile = $user->providerProfile;
 
