@@ -66,7 +66,7 @@ jobs:
         run: psql "postgresql://relais:ci_password_change_me@127.0.0.1:5432/relais" -c "CREATE DATABASE relais_test;"
 
       - name: Pint (style)
-        run: vendor/bin/pint --test
+        run: vendor/bin/pint --test -v
 
       - name: Larastan (analyse statique, niveau 5)
         run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
