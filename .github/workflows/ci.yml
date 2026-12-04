@@ -1,0 +1,103 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Socle back-end : qualite du code PHP, tests sur PostgreSQL 18 + Redis,
+# secrets (gitleaks), construction et analyse de l'image Docker.
+
+jobs:
+  php-quality:
+    name: Pint + Larastan + Pest
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_DB: relais
+          POSTGRES_USER: relais
+          POSTGRES_PASSWORD: ci_password_change_me
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U relais -d relais"
+          --health-interval 10s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+
+    defaults:
+      run:
+        working-directory: backend
+
+    env:
+      APP_ENV: testing
+      APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_DATABASE: relais
+      DB_USERNAME: relais
+      DB_PASSWORD: ci_password_change_me
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      CACHE_STORE: array
+      QUEUE_CONNECTION: sync
+      SESSION_DRIVER: array
+      BROADCAST_CONNECTION: null
+      LOG_CHANNEL: stderr
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: PHP 8.4
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          extensions: pdo_pgsql, redis, pcntl, bcmath, intl, zip, mbstring, curl, fileinfo, opcache
+          coverage: none
+
+      - name: Dependances Composer
+        run: composer install --no-interaction --prefer-dist --no-progress
+
+      - name: Base de test PostgreSQL
+        run: psql "postgresql://relais:ci_password_change_me@127.0.0.1:5432/relais" -c "CREATE DATABASE relais_test;"
+
+      - name: Pint (style)
+        run: vendor/bin/pint --test
+
+      - name: Larastan (analyse statique, niveau 5)
+        run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G
+
+      - name: Pest
+        run: vendor/bin/pest
+
+  secrets:
+    name: Gitleaks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITLEAKS_ENABLE_COMMENTS: "false"
+
+  docker:
+    name: Image Docker + Trivy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build de l'image backend
+        run: docker build -t relais/backend:ci backend
+
+      - name: Trivy (vulnerabilites CRITICAL corrigeables)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: relais/backend:ci
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
