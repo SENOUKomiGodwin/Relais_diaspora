@@ -1,0 +1,11 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    # Niveau 5 imposé par le cahier des charges.
+    level: 5
+    paths:
+        - app
+        - routes
+        - database
+    treatPhpDocTypesAsCertain: false
