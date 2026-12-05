@@ -23,7 +23,7 @@ class RegisterRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'pseudo' => ['required', 'string', 'min:3', 'max:40', 'alpha_dash', 'unique:users,pseudo'],
+            'pseudo' => ['required', 'string', 'min:3', 'max:40', 'alpha_dash', 'unique:users,pseudo', Rule::notIn(['admin', 'root'])],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['required', 'string', 'max:20', 'unique:users,phone'],
             'password' => ['required', 'string', 'min:10'],
