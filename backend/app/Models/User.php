@@ -45,7 +45,11 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, HasUuids, Notifiable;
 
-    /** Relation 1-1, présente uniquement pour les intervenants. */
+    /**
+     * Relation 1-1, présente uniquement pour les intervenants.
+     *
+     * @return HasOne<ProviderProfile, $this>
+     */
     public function providerProfile(): HasOne
     {
         return $this->hasOne(ProviderProfile::class);
