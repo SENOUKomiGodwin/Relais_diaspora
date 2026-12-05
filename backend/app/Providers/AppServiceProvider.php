@@ -31,5 +31,19 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(5)->by($request->ip().'|'.$email);
         });
+
+        // Publication de demandes : 10 par minute et par utilisateur.
+        // Volontairement plus large que `auth` (5/min) : un client
+        // peut légitimement publier plusieurs demandes de suite,
+        // mais pas inonder le moteur ni la file de modération.
+        RateLimiter::for('requests', function (Request $request) {
+            return Limit::perMinute(10)->by('requests|'.$request->user()?->id);
+        });
+
+        // Dépôt d'offres : 20 par minute et par intervenant — il peut
+        // répondre à plusieurs demandes publiées en peu de temps.
+        RateLimiter::for('offers', function (Request $request) {
+            return Limit::perMinute(20)->by('offers|'.$request->user()?->id);
+        });
     }
 }

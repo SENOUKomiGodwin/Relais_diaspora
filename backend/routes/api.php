@@ -5,6 +5,14 @@ use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Backoffice\ValidateProviderController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\Missions\ShowMissionController;
+use App\Http\Controllers\Requests\AcceptOfferController;
+use App\Http\Controllers\Requests\CancelRequestController;
+use App\Http\Controllers\Requests\IndexOffersController;
+use App\Http\Controllers\Requests\IndexRequestsController;
+use App\Http\Controllers\Requests\ShowRequestController;
+use App\Http\Controllers\Requests\StoreOfferController;
+use App\Http\Controllers\Requests\StoreRequestController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function () {
@@ -25,5 +33,22 @@ Route::prefix('v1')->group(function () {
         Route::post('/backoffice/providers/{id}/validate', ValidateProviderController::class)
             ->middleware('role:responsable,admin')
             ->whereUuid('id');
+
+        // J3 — moteur de demandes, offres et attribution.
+        // whereUuid : un identifiant non-UUID est une 404, pas une 500.
+        Route::post('/requests', StoreRequestController::class)
+            ->middleware(['role:client', 'throttle:requests']);
+        Route::get('/requests', IndexRequestsController::class);
+        Route::get('/requests/{id}', ShowRequestController::class)->whereUuid('id');
+        Route::post('/requests/{id}/cancel', CancelRequestController::class)->whereUuid('id');
+        Route::post('/requests/{id}/offers', StoreOfferController::class)
+            ->middleware(['role:intervenant', 'throttle:offers'])
+            ->whereUuid('id');
+        Route::get('/requests/{id}/offers', IndexOffersController::class)->whereUuid('id');
+        Route::post('/requests/{id}/offers/{offerId}/accept', AcceptOfferController::class)
+            ->middleware('role:client')
+            ->whereUuid('id')
+            ->whereUuid('offerId');
+        Route::get('/missions/{id}', ShowMissionController::class)->whereUuid('id');
     });
 });
