@@ -19,6 +19,14 @@ class RegisterRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'pseudo' => is_string($this->pseudo) ? mb_strtolower(trim($this->pseudo)) : $this->pseudo,
+            'email' => is_string($this->email) ? mb_strtolower(trim($this->email)) : $this->email,
+        ]);
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {

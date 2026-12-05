@@ -22,7 +22,7 @@ it('enregistre un client et renvoie uniquement les champs publics', function () 
     ]);
 
     $response->assertCreated()
-        ->assertJsonPath('user.pseudo', 'NadiaClient')
+        ->assertJsonPath('user.pseudo', 'nadiaclient')
         ->assertJsonPath('user.role', 'client');
 
     // Aucun champ privé dans la réponse.
@@ -90,4 +90,26 @@ it('refuse un e-mail déjà utilisé', function () {
         'role' => 'client',
         'consent' => true,
     ])->assertUnprocessable()->assertJsonValidationErrors('email');
+});
+
+it('refuse un pseudo déjà pris quelle que soit la casse', function () {
+    $this->postJson('/api/v1/auth/register', [
+        'pseudo' => 'NadiaClient',
+        'email' => 'nadia@example.com',
+        'phone' => '+22890000111',
+        'password' => 'motdepasse123',
+        'role' => 'client',
+        'consent' => true,
+    ])->assertCreated();
+
+    // Le pseudo est normalisé en minuscules avant validation :
+    // 'NADIACLIENT' entre en collision avec 'nadiaclient'.
+    $this->postJson('/api/v1/auth/register', [
+        'pseudo' => 'NADIACLIENT',
+        'email' => 'nadia2@example.com',
+        'phone' => '+22890000666',
+        'password' => 'motdepasse123',
+        'role' => 'client',
+        'consent' => true,
+    ])->assertUnprocessable()->assertJsonValidationErrors('pseudo');
 });
