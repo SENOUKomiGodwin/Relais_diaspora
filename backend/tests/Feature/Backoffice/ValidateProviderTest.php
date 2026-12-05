@@ -1,25 +1,14 @@
 <?php
 
-use App\Domains\Identity\Domain\ProviderValidationStatus;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /*
 |--------------------------------------------------------------------------
 | POST /api/v1/backoffice/providers/{id}/validate — responsable uniquement
+| pendingProvider() est définie dans tests/Pest.php (partagée).
 |--------------------------------------------------------------------------
 */
-
-function pendingProvider(): User
-{
-    $user = User::factory()->intervenant()->create();
-    $user->providerProfile()->create([
-        'kind' => 'prestataire',
-        'validation_status' => ProviderValidationStatus::EnAttente->value,
-    ]);
-
-    return $user;
-}
 
 it('valide un intervenant et trace la décision dans audit_logs', function () {
     $responsable = User::factory()->responsable()->create();
