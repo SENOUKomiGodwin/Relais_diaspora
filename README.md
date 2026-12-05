@@ -70,8 +70,8 @@ chiffres journalisé dans les logs du conteneur `api` en environnement
 | Rôle | E-mail |
 |---|---|
 | Client | `client@demo.relais` |
-| Intervenant validé | `prestataire@demo.relais` |
-| Intervenant en attente | `livreur@demo.relais` |
+| Intervenant validé | `livreur@demo.relais` |
+| Intervenant en attente | `prestataire@demo.relais` |
 | Responsable back-office | `responsable@demo.relais` |
 | Administrateur | `admin@demo.relais` |
 
@@ -88,13 +88,39 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 docker compose exec postgres psql -U relais -d relais -c "CREATE DATABASE relais_test;"
 
 # 3. Tests et qualité dans le conteneur api
-docker compose exec api php artisan test                    # Pest, 29 tests
-docker compose exec api ./vendor/bin/pint --test            # style Laravel
-docker compose exec api ./vendor/bin/phpstan analyse        # Larastan niveau 5
+docker compose exec api vendor/bin/pest              # Pest, 102 tests
+docker compose exec api vendor/bin/pint --test        # style Laravel
+docker compose exec api vendor/bin/phpstan analyse --memory-limit=1G  # Larastan niveau 5
 ```
+
+> `php artisan test` n'existe pas dans ce projet : Pest s'appelle via
+> `vendor/bin/pest` directement.
 
 La CI (GitHub Actions) exécute les mêmes vérifications + gitleaks,
 construction de l'image et analyse Trivy sur chaque pull request.
+
+## API — J3 : demandes, offres, missions
+
+Toutes les routes sont sous `/api/v1` et derrière `auth:sanctum`.
+Contrat détaillé : [`docs/api/openapi.yaml`](docs/api/openapi.yaml) ;
+parcours du code : [`docs/conception/guide-j3.md`](docs/conception/guide-j3.md).
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| POST | `/requests` | Publier une demande (client, 4 types) — limite 10/min |
+| GET | `/requests` | Liste paginée, filtres `type`/`status` |
+| GET | `/requests/{id}` | Détail (visibilité par rôle et par objet) |
+| POST | `/requests/{id}/cancel` | Annuler (client auteur, si `publiee`) |
+| POST | `/requests/{id}/offers` | Déposer une offre (intervenant validé) — limite 20/min |
+| GET | `/requests/{id}/offers` | Offres (client : toutes ; intervenant : les siennes) |
+| POST | `/requests/{id}/offers/{offerId}/accept` | Attribuer → mission + 1ʳᵉ étape (transaction) |
+| GET | `/missions/{id}` | Mission et étapes (2 participants uniquement) |
+
+Règles clés : `address_private` n'est visible que par le client auteur
+et, après attribution, par l'intervenant retenu ; une seule offre par
+intervenant et par demande ; une seule mission par demande
+(constraint UNIQUE + `lockForUpdate`) ; aucune réponse ne contient
+d'e-mail ni de téléphone.
 
 ## Pile technique
 
