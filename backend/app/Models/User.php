@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domains\Identity\Domain\ProviderValidationStatus;
 use App\Domains\Identity\Domain\UserRole;
 use App\Domains\Identity\Domain\UserStatus;
 use Database\Factories\UserFactory;
@@ -53,6 +54,17 @@ class User extends Authenticatable
     public function providerProfile(): HasOne
     {
         return $this->hasOne(ProviderProfile::class);
+    }
+
+    /**
+     * Vrai si le compte est un intervenant dont le profil a été
+     * validé par un responsable (`validation_status = valide`).
+     * Condition exigée pour voir les demandes et déposer des offres.
+     */
+    public function isValidatedProvider(): bool
+    {
+        return $this->role === UserRole::Intervenant
+            && $this->providerProfile?->validation_status === ProviderValidationStatus::Valide;
     }
 
     protected function casts(): array

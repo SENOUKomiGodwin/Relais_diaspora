@@ -1,0 +1,91 @@
+<?php
+
+namespace App\Models;
+
+use App\Domains\Requests\Domain\MissionStatus;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
+
+/**
+ * Mission créée quand le client accepte une offre (`missions`).
+ * `client_id` et `provider_id` sont dénormalisés pour les contrôles
+ * de droits sans jointure (dictionnaire de données).
+ *
+ * @property string $id
+ * @property string $request_id
+ * @property string $offer_id
+ * @property string $client_id
+ * @property string $provider_id
+ * @property MissionStatus $status
+ * @property Carbon|null $created_at
+ * @property Carbon|null $updated_at
+ * @property-read ServiceRequest $request
+ * @property-read Offer $offer
+ * @property-read User $client
+ * @property-read User $provider
+ * @property-read Collection<int, MissionStep> $steps
+ */
+#[Fillable([
+    'request_id',
+    'offer_id',
+    'client_id',
+    'provider_id',
+    'status',
+])]
+class Mission extends Model
+{
+    use HasUuids;
+
+    /** Demande à l'origine de la mission. */
+    /** @return BelongsTo<ServiceRequest, $this> */
+    public function request(): BelongsTo
+    {
+        return $this->belongsTo(ServiceRequest::class, 'request_id');
+    }
+
+    /** Offre retenue. */
+    /** @return BelongsTo<Offer, $this> */
+    public function offer(): BelongsTo
+    {
+        return $this->belongsTo(Offer::class, 'offer_id');
+    }
+
+    /** Client donneur d'ordre. */
+    /** @return BelongsTo<User, $this> */
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'client_id');
+    }
+
+    /** Intervenant retenu. */
+    /** @return BelongsTo<User, $this> */
+    public function provider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'provider_id');
+    }
+
+    /** Étapes de la mission (table en ajout seul). */
+    /** @return HasMany<MissionStep, $this> */
+    public function steps(): HasMany
+    {
+        return $this->hasMany(MissionStep::class, 'mission_id');
+    }
+
+    /** Vrai si `$user` est l'un des deux participants de la mission. */
+    public function isParticipant(User $user): bool
+    {
+        return $user->id === $this->client_id || $user->id === $this->provider_id;
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'status' => MissionStatus::class,
+        ];
+    }
+}
