@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Models;
+
+use App\Domains\Identity\Domain\UserRole;
+use App\Domains\Identity\Domain\UserStatus;
+use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
+use Laravel\Sanctum\HasApiTokens;
+
+/**
+ * Compte utilisateur. `email` et `phone` sont privés : ils ne doivent
+ * jamais apparaître dans une ressource JSON (voir PublicUserResource).
+ *
+ * @property string $id
+ * @property string $pseudo
+ * @property UserRole $role
+ * @property UserStatus $status
+ * @property Carbon|null $otp_expires_at
+ * @property Carbon|null $consent_at
+ * @property-read ProviderProfile|null $providerProfile
+ */
+#[Fillable([
+    'pseudo',
+    'email',
+    'phone',
+    'password',
+    'role',
+    'status',
+    'otp_hash',
+    'otp_expires_at',
+    'consent_at',
+    'restricted_until',
+])]
+#[Hidden(['password', 'otp_hash', 'remember_token'])]
+class User extends Authenticatable
+{
+    /** @use HasFactory<UserFactory> */
+    use HasApiTokens, HasFactory, HasUuids, Notifiable;
+
+    /**
+     * Relation 1-1, présente uniquement pour les intervenants.
+     *
+     * @return HasOne<ProviderProfile, $this>
+     */
+    public function providerProfile(): HasOne
+    {
+        return $this->hasOne(ProviderProfile::class);
+    }
+
+    protected function casts(): array
+    {
+        return [
+            'password' => 'hashed',
+            'role' => UserRole::class,
+            'status' => UserStatus::class,
+            'otp_expires_at' => 'datetime',
+            'consent_at' => 'datetime',
+            'restricted_until' => 'datetime',
+        ];
+    }
+}

@@ -17,14 +17,84 @@ D
 
 ## Lancement
 
-> À compléter à partir de J2 (Docker Compose).
+### Mode déploiement (par défaut — `docker compose up` suffit)
+
+Le code et les dépendances sont **dans l'image** (`backend/Dockerfile`,
+cible `runtime`, `composer install --no-dev`). Aucun montage de code,
+aucun volume de dépendances : ce qui tourne est exactement ce que la CI
+et Trivy ont scanné.
 
 ```bash
-cp .env.example .env
-docker compose up
+# 1. Copier .env.example vers .env et remplir les secrets
+#    (mot de passe PostgreSQL/Redis, clés Reverb, LiveKit, PSP)
+
+# 2. Générer APP_KEY puis démarrer la pile (WAF + Nginx + API + workers)
+docker compose up -d --build
 ```
 
-Comptes de démonstration : _à compléter à J8_.
+Dans `.env`, `AUTO_MIGRATE=true` fait exécuter `php artisan migrate
+--force` au démarrage du conteneur `api`, et `AUTO_SEED_DEMO=true` lance
+aussi `php artisan db:seed --force` (settings + comptes de démonstration ;
+les seeders sont idempotents, un redémarrage ne duplique rien).
+
+> **Note exploitation** : nginx et le WAF résolvent leurs upstreams au
+> démarrage. Après avoir recréé un conteneur PHP (`api`, `reverb`,
+> `worker`, `scheduler`), faire `docker compose restart nginx waf`.
+
+### Mode développement
+
+Montage du code `./backend`, dépendances de dev (Pest, Larastan, Pint)
+via la cible `dev` du Dockerfile, et volumes nommés pour contourner les
+droits Windows :
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+Le code exécuté n'est alors **pas** celui de l'image — utiliser ce mode
+uniquement pour développer et tester. Après un changement de
+`composer.json`/`composer.lock` ou un `down -v`, recréer les volumes
+(`docker compose … down -v` puis `up`) pour réinitialiser `vendor`.
+
+### API et comptes de démonstration
+
+L'API est joignable via le WAF sur `http://localhost:8080/api/v1/...`
+(sonde : `GET /api/v1/health`).
+
+Mot de passe commun : `RelaisDemo!2026` (données fictives). La connexion
+se fait en deux temps : `POST /api/v1/auth/login` avec e-mail + mot de
+passe renvoie `otp_sent`, puis le même appel avec `otp` (code à 6
+chiffres journalisé dans les logs du conteneur `api` en environnement
+`local` : `docker compose logs api | grep OTP`).
+
+| Rôle | E-mail |
+|---|---|
+| Client | `client@demo.relais` |
+| Intervenant validé | `prestataire@demo.relais` |
+| Intervenant en attente | `livreur@demo.relais` |
+| Responsable back-office | `responsable@demo.relais` |
+| Administrateur | `admin@demo.relais` |
+
+### Tests et qualité (back-end)
+
+Pest, Pint et Larastan ne sont installés que dans l'image `dev` : les
+tests se lancent donc en mode développement.
+
+```bash
+# 1. Démarrer la pile en mode dev (montage du code + dev-deps)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+
+# 2. Préparer la base de test une fois (base PostgreSQL dédiée)
+docker compose exec postgres psql -U relais -d relais -c "CREATE DATABASE relais_test;"
+
+# 3. Tests et qualité dans le conteneur api
+docker compose exec api php artisan test                    # Pest, 29 tests
+docker compose exec api ./vendor/bin/pint --test            # style Laravel
+docker compose exec api ./vendor/bin/phpstan analyse        # Larastan niveau 5
+```
+
+La CI (GitHub Actions) exécute les mêmes vérifications + gitleaks,
+construction de l'image et analyse Trivy sur chaque pull request.
 
 ## Pile technique
 
@@ -43,7 +113,8 @@ Les versions exactes sont fixées dans `composer.json`, `package.json` et les im
 ```
 relais-diaspora/
 ├── README.md
-├── docker-compose.yml        (J2)
+├── docker-compose.yml        pile de déploiement (image autonome)
+├── docker-compose.dev.yml    surcharge développement (code monté + dev-deps)
 ├── backend/                  (J2) API Laravel
 ├── frontend/                 (J2) PWA React
 ├── docker/                   (J2) configuration Nginx et WAF

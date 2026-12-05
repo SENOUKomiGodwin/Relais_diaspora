@@ -1,0 +1,50 @@
+<?php
+
+namespace Database\Seeders;
+
+use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Valeurs initiales de `settings`, telles que définies dans le
+ * dictionnaire de données.
+ */
+class SettingsSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $settings = [
+            'detection.max_hits' => [
+                'value' => 3,
+                'description' => 'Détections avant restriction',
+            ],
+            'detection.window_days' => [
+                'value' => 7,
+                'description' => 'Fenêtre de comptage des récidives',
+            ],
+            'dispute.delay_hours' => [
+                'value' => 72,
+                'description' => 'Délai avant litige pour non-réception',
+            ],
+            'otp.ttl_minutes' => [
+                'value' => 5,
+                'description' => 'Durée de vie d\'un OTP',
+            ],
+            'delivery_code.max_attempts' => [
+                'value' => 5,
+                'description' => 'Essais du code de remise',
+            ],
+        ];
+
+        foreach ($settings as $key => $setting) {
+            DB::table('settings')->updateOrInsert(
+                ['key' => $key],
+                [
+                    'value' => json_encode($setting['value']),
+                    'description' => $setting['description'],
+                    'updated_at' => now(),
+                ],
+            );
+        }
+    }
+}
