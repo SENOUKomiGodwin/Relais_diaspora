@@ -83,6 +83,9 @@ jobs:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
         env:
+          # Requis depuis la v2 de l'action pour les pull_request
+          # (sinon : "GITHUB_TOKEN is now required to scan pull requests").
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
 
   docker:
@@ -91,11 +94,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build de l'image backend
-        run: docker build -t relais/backend:ci backend
+      - name: Build de l'image backend (cible runtime = production)
+        # Sans --target, Docker build le dernier stage (dev, avec Pest
+        # & co) : Trivy scannerait les deps de dev, pas l'image de prod.
+        run: docker build --target runtime -t relais/backend:ci backend
 
       - name: Trivy (vulnerabilites CRITICAL corrigeables)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: relais/backend:ci
           severity: CRITICAL
