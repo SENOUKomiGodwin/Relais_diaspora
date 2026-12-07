@@ -1,0 +1,195 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { ArrowLeft, Mail, CheckCircle2, RotateCw, ShieldCheck } from "lucide-react";
+import { apiFetch, ApiError } from "../lib/api";
+
+const CODE_LENGTH = 6;
+const RESEND_DELAY = 42;
+
+type OtpState = { email?: string; codeSent?: boolean } | null;
+
+export default function Otp() {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const state = location.state as OtpState;
+  const email = state?.email ?? "";
+
+  const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(""));
+  const [seconds, setSeconds] = useState(RESEND_DELAY);
+  const [error, setError] = useState<string | null>(null);
+  // Le message d'envoi n'apparaît que si l'inscription a bien envoyé le code
+  const [info, setInfo] = useState<string | null>(
+    state?.codeSent ? "Code envoyé avec succès. Valable 10 minutes." : null
+  );
+  const [loading, setLoading] = useState(false);
+  const inputs = useRef<(HTMLInputElement | null)[]>([]);
+
+  // Compte à rebours du bouton « Renvoyer »
+  useEffect(() => {
+    if (seconds <= 0) return;
+    const id = setInterval(() => setSeconds((s) => s - 1), 1000);
+    return () => clearInterval(id);
+  }, [seconds]);
+
+  // Sans e-mail, on ne peut pas vérifier le code : retour à l'inscription.
+  // Placé après tous les hooks pour respecter leur ordre à chaque rendu.
+  if (!email) {
+    return <Navigate to="/inscription" replace />;
+  }
+
+  function handleChange(index: number, value: string) {
+    const digit = value.replace(/\D/g, "").slice(-1);
+    const next = [...digits];
+    next[index] = digit;
+    setDigits(next);
+    if (digit && index < CODE_LENGTH - 1) inputs.current[index + 1]?.focus();
+  }
+
+  function handleKeyDown(index: number, e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === "Backspace" && !digits[index] && index > 0) {
+      inputs.current[index - 1]?.focus();
+    }
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setInfo(null);
+
+    const code = digits.join("");
+    if (code.length !== CODE_LENGTH) {
+      setError("Saisissez les 6 chiffres du code.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      await apiFetch("/auth/otp/verify", {
+        method: "POST",
+        body: { email, code },
+      });
+      navigate("/accueil");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 422) {
+        setError("Code invalide ou expiré. Vérifiez le code reçu.");
+      } else if (err instanceof ApiError && err.status === 429) {
+        setError("Trop de tentatives. Réessayez dans quelques minutes.");
+      } else {
+        setError("Vérification impossible. Réessayez plus tard.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleResend() {
+    setError(null);
+    setInfo(null);
+    try {
+      await apiFetch("/auth/otp/resend", {
+        method: "POST",
+        body: { email },
+      });
+      setSeconds(RESEND_DELAY);
+      setInfo("Nouveau code envoyé.");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 429) {
+        setError("Trop de demandes. Réessayez plus tard.");
+      } else {
+        setError("Renvoi impossible. Réessayez plus tard.");
+      }
+    }
+  }
+
+  return (
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-10 pt-6">
+      <header className="flex items-center justify-between pb-6">
+        <Link
+          to="/inscription"
+          aria-label="Retour"
+          className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F1F5F9] text-[#0F172A]"
+        >
+          <ArrowLeft size={18} />
+        </Link>
+        <h1 className="font-jakarta text-lg font-semibold text-[#0F172A]">Vérification OTP</h1>
+        <span className="rounded-full border border-[#E2E8F0] px-3 py-1 font-mono text-xs text-[#9A4B2B]">
+          Étape 2/2
+        </span>
+      </header>
+
+      <form
+        onSubmit={handleSubmit}
+        className="mt-16 rounded-3xl border border-[#E7D9D2] bg-[#F7F0EC] p-5"
+      >
+        <div className="flex items-center gap-4">
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#7A3E1F] text-white">
+            <Mail size={20} aria-hidden="true" />
+          </div>
+          <div>
+            <h2 className="font-jakarta text-lg font-semibold text-[#0F172A]">Code de confirmation</h2>
+            <p className="text-xs text-[#64748B] font-instrument">
+              Envoyé à <span className="font-semibold text-[#0F172A]">{email}</span>
+            </p>
+          </div>
+        </div>
+
+        {info && (
+          <div className="mt-4 flex items-start gap-2 rounded-2xl bg-[#ECFDF5] p-3 text-sm text-[#047857] font-instrument">
+            <CheckCircle2 size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>{info}</span>
+          </div>
+        )}
+
+        {error && (
+          <p role="alert" className="mt-4 text-sm text-[#B91C1C] font-instrument">
+            {error}
+          </p>
+        )}
+
+        <p className="mt-5 text-sm font-medium text-[#0F172A] font-instrument">
+          Saisissez les 6 chiffres
+        </p>
+        <div className="mt-2 flex justify-between gap-2">
+          {digits.map((digit, i) => (
+            <input
+              key={i}
+              ref={(el) => {
+                inputs.current[i] = el;
+              }}
+              inputMode="numeric"
+              autoComplete={i === 0 ? "one-time-code" : "off"}
+              maxLength={1}
+              value={digit}
+              onChange={(e) => handleChange(i, e.target.value)}
+              onKeyDown={(e) => handleKeyDown(i, e)}
+              aria-label={`Chiffre ${i + 1}`}
+              className="h-14 w-11 rounded-xl border border-[#7A3E1F] bg-white text-center font-mono text-xl text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#9A4B2B]"
+            />
+          ))}
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="mt-6 flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#7A3E1F] px-4 py-3 text-base font-medium text-white font-instrument disabled:opacity-60"
+        >
+          <ShieldCheck size={18} aria-hidden="true" />
+          {loading ? "Vérification…" : "Vérifier"}
+        </button>
+      </form>
+
+      <div className="mt-4 flex items-center justify-between rounded-full border border-[#E2E8F0] px-5 py-3 text-sm font-instrument">
+        <span className="text-[#64748B]">Aucun code reçu ?</span>
+        <button
+          type="button"
+          onClick={handleResend}
+          disabled={seconds > 0}
+          className="flex items-center gap-1 font-medium text-[#9A4B2B] disabled:text-[#94A3B8]"
+        >
+          <RotateCw size={14} aria-hidden="true" />
+          Renvoyer {seconds > 0 && `(00:${String(seconds).padStart(2, "0")})`}
+        </button>
+      </div>
+    </main>
+  );
+}
