@@ -8,31 +8,9 @@ use Illuminate\Support\Facades\Hash;
 | Règle absolue : aucune ressource JSON ne renvoie l'e-mail ni le
 // téléphone d'un AUTRE utilisateur (ni du sien, par construction :
 // PublicUserResource n'expose que id, pseudo, rôle).
+// assertNoContactFields() est définie dans tests/Pest.php.
 |--------------------------------------------------------------------------
 */
-
-/**
- * Vérifie qu'aucune clé `email`/`phone` (à tout niveau) n'apparaît
- * dans la charge utile JSON.
- */
-function assertNoContactFields(array $payload): void
-{
-    $found = [];
-    $walk = function ($node, string $path) use (&$walk, &$found) {
-        if (! is_array($node)) {
-            return;
-        }
-        foreach ($node as $key => $value) {
-            if (in_array($key, ['email', 'phone', 'email_verified_at'], true)) {
-                $found[] = $path.'.'.$key;
-            }
-            $walk($value, $path.'.'.$key);
-        }
-    };
-    $walk($payload, '');
-
-    expect($found)->toBeEmpty('Champs de contact exposés : '.implode(', ', $found));
-}
 
 it('ne fuit ni e-mail ni téléphone à linscription', function () {
     $response = $this->postJson('/api/v1/auth/register', [

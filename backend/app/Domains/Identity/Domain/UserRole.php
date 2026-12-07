@@ -14,6 +14,12 @@ enum UserRole: string
     case Responsable = 'responsable';
     case Admin = 'admin';
 
+    /** Rôles du back-office (accès transversal aux objets). */
+    public function isBackoffice(): bool
+    {
+        return in_array($this, [self::Responsable, self::Admin], true);
+    }
+
     /** @return list<string> */
     public static function values(): array
     {

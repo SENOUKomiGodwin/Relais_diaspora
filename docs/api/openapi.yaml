@@ -112,14 +112,17 @@ paths:
   /requests:
     get:
       tags: [Requests]
-      summary: Lister les demandes visibles par l'utilisateur
+      summary: >-
+        Lister les demandes visibles : client = les siennes ;
+        intervenant validé = les `publiee` + celles où il a offert ;
+        intervenant non validé = 403 ; back-office = toutes.
       parameters:
         - { name: type, in: query, schema: { $ref: '#/components/schemas/RequestType' } }
-        - { name: status, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/RequestStatus' } }
         - { name: page, in: query, schema: { type: integer, default: 1 } }
       responses:
         '200':
-          description: Liste paginée
+          description: Liste paginée (`data`, `links`, `meta`)
           content:
             application/json:
               schema:
@@ -128,9 +131,12 @@ paths:
                   data:
                     type: array
                     items: { $ref: '#/components/schemas/Request' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
     post:
       tags: [Requests]
-      summary: Publier une demande (client)
+      summary: Publier une demande (client) — 4 types, un schéma chacun
       requestBody:
         required: true
         content:
@@ -141,33 +147,106 @@ paths:
           description: Demande publiée
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Request' }
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Request' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /requests/{id}:
+    get:
+      tags: [Requests]
+      summary: >-
+        Détail d'une demande. Visibilité : client auteur, intervenant
+        validé (publiée ou où il a offert), back-office. `address_private`
+        n'est renvoyée qu'au client auteur et, après attribution, au
+        provider de la mission.
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: Demande
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Request' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /requests/{id}/cancel:
+    post:
+      tags: [Requests]
+      summary: Annuler sa demande (client auteur, uniquement si `publiee`)
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: Demande annulée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Request' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: La demande n'est plus au statut `publiee` }
   /requests/{id}/offers:
+    get:
+      tags: [Offers]
+      summary: >-
+        Offres d'une demande : client auteur et back-office voient tout ;
+        un intervenant validé ne voit que SES offres et seulement s'il en
+        a déposé une sur cette demande.
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: Liste paginée des offres
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Offer' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Offers]
-      summary: Proposer une offre (intervenant validé)
+      summary: Proposer une offre (intervenant validé, demande `publiee`)
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       requestBody:
         required: true
         content:
           application/json:
-            schema:
-              type: object
-              required: [price_xof, delay_hours]
-              properties:
-                price_xof: { type: integer, minimum: 1, example: 15000 }
-                delay_hours: { type: integer, minimum: 1, example: 24 }
-                message: { type: string, description: Filtré par le moteur de détection }
+            schema: { $ref: '#/components/schemas/OfferInput' }
       responses:
-        '201': { description: Offre créée }
+        '201':
+          description: Offre créée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Offer' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Offre déjà déposée }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Offre déjà déposée ou demande plus `publiee` }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /requests/{id}/offers/{offerId}/accept:
     post:
       tags: [Offers]
-      summary: Choisir une offre (client) et créer la mission
+      summary: >-
+        Choisir une offre (client auteur) : transaction unique — offre
+        acceptée, autres refusées, demande `attribuee`, mission +
+        première étape créées. Une seule mission par demande.
       parameters:
         - { $ref: '#/components/parameters/Id' }
         - { name: offerId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -176,7 +255,33 @@ paths:
           description: Mission créée
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Mission' }
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Mission' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: Offre introuvable sur cette demande }
+        '409': { description: Demande déjà attribuée ou offre plus disponible }
+  /missions/{id}:
+    get:
+      tags: [Missions]
+      summary: >-
+        Détail d'une mission avec ses étapes — réservé aux deux
+        participants (client et intervenant).
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: Mission
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Mission' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /missions/{id}/steps:
     post:
       tags: [Missions]
@@ -407,12 +512,31 @@ components:
       description: Droit insuffisant sur cet objet
     ValidationError:
       description: Données invalides
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              errors:
+                type: object
+                additionalProperties:
+                  type: array
+                  items: { type: string }
+    NotFound:
+      description: Identifiant inconnu ou non-UUID
     TooManyRequests:
       description: Limite de débit atteinte
   schemas:
     RequestType:
       type: string
       enum: [course, service, maison, construction]
+    RequestStatus:
+      type: string
+      enum: [publiee, attribuee, cloturee, annulee]
+    OfferStatus:
+      type: string
+      enum: [en_attente, acceptee, refusee, retiree]
     MissionStatus:
       type: string
       enum: [publiee, attribuee, en_cours, preuve_deposee, en_route, livree, confirmee, annulee]
@@ -434,35 +558,195 @@ components:
         id: { type: string, format: uuid }
         pseudo: { type: string }
         role: { type: string }
+    # --- Entrées : un schéma par type de demande (clés `details`
+    # inconnues refusées en 422, jamais ignorées) --------------------
     RequestInput:
+      description: >-
+        Corps de `POST /requests`. Le champ `type` détermine le schéma
+        de `details` applicable ; tout autre champ est refusé.
+        `status`, `client_id` et `id` ne sont JAMAIS pris en compte.
+      oneOf:
+        - $ref: '#/components/schemas/RequestCreateCourse'
+        - $ref: '#/components/schemas/RequestCreateService'
+        - $ref: '#/components/schemas/RequestCreateMaison'
+        - $ref: '#/components/schemas/RequestCreateConstruction'
+    RequestCommon:
       type: object
-      required: [type, title, description, location]
+      required: [type, title, description, location_public]
       properties:
+        type: { $ref: '#/components/schemas/RequestType' }
+        title: { type: string, maxLength: 120 }
+        description: { type: string }
+        location_public: { type: string, maxLength: 120, description: Quartier ou ville, jamais l'adresse exacte }
+        address_private: { type: string, description: Adresse exacte — uniquement pour `maison` (obligatoire) ; visible seulement par le client et le provider retenu }
+        deadline_at: { type: string, format: date-time, description: Date future, optionnelle }
+        budget_max_xof: { type: integer, minimum: 1, description: Plafond en FCFA — obligatoire pour `course` }
+        details: { type: object, description: Champs propres au type (voir schéma du type) }
+    RequestCreateCourse:
+      description: Course / livraison de courses
+      allOf:
+        - $ref: '#/components/schemas/RequestCommon'
+        - type: object
+          required: [budget_max_xof, items]
+          properties:
+            type: { type: string, enum: [course] }
+            budget_max_xof: { type: integer, minimum: 1 }
+            items:
+              type: array
+              minItems: 1
+              items: { $ref: '#/components/schemas/RequestItemInput' }
+            details:
+              type: object
+              required: [pickup_place, delivery_place]
+              properties:
+                pickup_place: { type: string, description: Lieu de ramassage, obligatoire }
+                delivery_place: { type: string, description: Lieu de livraison, obligatoire }
+                store_hint: { type: string, description: Indice de magasin, optionnel }
+          example:
+            type: course
+            title: Courses marché Samedi
+            description: Faire les courses au marché et livrer à Akpakpa.
+            location_public: Cotonou, Akpakpa
+            budget_max_xof: 20000
+            details:
+              pickup_place: Marché de Be-Kpota
+              delivery_place: Domicile, Akpakpa
+            items:
+              - { label: Riz 25kg, quantity: 1, unit_price_max_xof: 15000 }
+              - { label: Huile 5L, quantity: 2 }
+    RequestCreateService:
+      description: Service à domicile (ménage, plomberie…)
+      allOf:
+        - $ref: '#/components/schemas/RequestCommon'
+        - type: object
+          properties:
+            type: { type: string, enum: [service] }
+            details:
+              type: object
+              required: [category]
+              properties:
+                category: { type: string, maxLength: 60, description: Catégorie du service, obligatoire }
+                appointment_at: { type: string, format: date-time, description: Rendez-vous souhaité, optionnel }
+          example:
+            type: service
+            title: Ménage appartement
+            description: Ménage complet d'un appartement de 3 pièces.
+            location_public: Cotonou, Cocotiers
+            details:
+              category: ménage
+    RequestCreateMaison:
+      description: Gardiennage / surveillance de maison vide
+      allOf:
+        - $ref: '#/components/schemas/RequestCommon'
+        - type: object
+          required: [address_private]
+          properties:
+            type: { type: string, enum: [maison] }
+            address_private: { type: string, description: Obligatoire pour ce type }
+            details:
+              type: object
+              required: [period_start, period_end]
+              properties:
+                period_start: { type: string, format: date-time }
+                period_end: { type: string, format: date-time, description: Doit être ≥ period_start }
+                checks: { type: array, items: { type: string }, description: Tâches de visite, optionnel }
+          example:
+            type: maison
+            title: Gardiennage villa
+            description: Surveiller une villa vide pendant mon absence.
+            location_public: Cotonou, Haie Vive
+            address_private: Villa Kpalimé, rueprincipale 12
+            budget_max_xof: 60000
+            details:
+              period_start: '2027-01-05T08:00:00Z'
+              period_end: '2027-01-20T18:00:00Z'
+              checks: [arrosage, sortir les poubelles]
+    RequestCreateConstruction:
+      description: Suivi de chantier / construction
+      allOf:
+        - $ref: '#/components/schemas/RequestCommon'
+        - type: object
+          properties:
+            type: { type: string, enum: [construction] }
+            details:
+              type: object
+              required: [work_type, quote_required]
+              properties:
+                work_type: { type: string, description: Type de travaux, obligatoire }
+                quote_required: { type: boolean, description: Devis préalable exigé }
+                milestones:
+                  type: array
+                  items:
+                    type: object
+                    required: [label, amount_xof]
+                    properties:
+                      label: { type: string }
+                      amount_xof: { type: integer, minimum: 1 }
+          example:
+            type: construction
+            title: Suivi construction garage
+            description: Suivre l'avancement du garage tous les lundis.
+            location_public: Cotonou, Akpakpa
+            details:
+              work_type: gros œuvre
+              quote_required: true
+              milestones:
+                - { label: Fondations, amount_xof: 40000 }
+                - { label: Dalle, amount_xof: 60000 }
+    RequestItemInput:
+      type: object
+      required: [label, quantity]
+      properties:
+        label: { type: string }
+        quantity: { type: integer, minimum: 1 }
+        unit_price_max_xof: { type: integer, minimum: 1 }
+    OfferInput:
+      type: object
+      required: [price_xof, delay_hours]
+      properties:
+        price_xof: { type: integer, minimum: 1, example: 15000 }
+        delay_hours: { type: integer, minimum: 1, example: 24, description: Délai estimé en heures }
+        message: { type: string, maxLength: 1000, description: Filtré par le moteur de détection (J5) }
+    Request:
+      type: object
+      description: >-
+        Vue d'une demande. `address_private` n'est présente que pour le
+        client auteur et, après attribution, le provider de la mission.
+      properties:
+        id: { type: string, format: uuid }
         type: { $ref: '#/components/schemas/RequestType' }
         title: { type: string }
         description: { type: string }
-        location: { type: string }
-        deadline_at: { type: string, format: date-time }
-        budget_max_xof: { type: integer, minimum: 1 }
+        location_public: { type: string }
+        address_private: { type: string, description: Présent uniquement pour les ayants droit }
+        deadline_at: { type: string, format: date-time, nullable: true }
+        budget_max_xof: { type: integer, nullable: true }
+        status: { $ref: '#/components/schemas/RequestStatus' }
+        details: { type: object, description: Champs propres au type }
         items:
           type: array
-          description: Courses uniquement
-          items:
-            type: object
-            properties:
-              label: { type: string }
-              quantity: { type: integer }
-        details:
-          type: object
-          description: Champs propres au type, validés côté serveur
-    Request:
-      allOf:
-        - $ref: '#/components/schemas/RequestInput'
-        - type: object
-          properties:
-            id: { type: string, format: uuid }
-            status: { type: string }
-            client: { $ref: '#/components/schemas/PublicUser' }
+          items: { $ref: '#/components/schemas/RequestItem' }
+        client: { $ref: '#/components/schemas/PublicUser' }
+        offers_count: { type: integer, description: Présent sur les listes }
+        created_at: { type: string, format: date-time }
+    RequestItem:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        label: { type: string }
+        quantity: { type: integer }
+        unit_price_max_xof: { type: integer, nullable: true }
+    Offer:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        request_id: { type: string, format: uuid }
+        provider: { $ref: '#/components/schemas/PublicUser' }
+        price_xof: { type: integer }
+        delay_hours: { type: integer }
+        message: { type: string, nullable: true }
+        status: { $ref: '#/components/schemas/OfferStatus' }
+        created_at: { type: string, format: date-time }
     Mission:
       type: object
       properties:
@@ -470,6 +754,20 @@ components:
         status: { $ref: '#/components/schemas/MissionStatus' }
         client: { $ref: '#/components/schemas/PublicUser' }
         provider: { $ref: '#/components/schemas/PublicUser' }
+        request: { $ref: '#/components/schemas/Request' }
+        offer: { $ref: '#/components/schemas/Offer' }
+        steps:
+          type: array
+          items: { $ref: '#/components/schemas/MissionStep' }
+        created_at: { type: string, format: date-time }
+    MissionStep:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/MissionStatus' }
+        actor: { $ref: '#/components/schemas/PublicUser' }
+        note: { type: string, nullable: true }
+        created_at: { type: string, format: date-time }
     Message:
       type: object
       properties:

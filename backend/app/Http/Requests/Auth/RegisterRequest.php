@@ -19,11 +19,19 @@ class RegisterRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $this->merge([
+            'pseudo' => is_string($this->pseudo) ? mb_strtolower(trim($this->pseudo)) : $this->pseudo,
+            'email' => is_string($this->email) ? mb_strtolower(trim($this->email)) : $this->email,
+        ]);
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {
         return [
-            'pseudo' => ['required', 'string', 'min:3', 'max:40', 'alpha_dash', 'unique:users,pseudo'],
+            'pseudo' => ['required', 'string', 'min:3', 'max:40', 'alpha_dash', 'unique:users,pseudo', Rule::notIn(['admin', 'root'])],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'phone' => ['required', 'string', 'max:20', 'unique:users,phone'],
             'password' => ['required', 'string', 'min:10'],
