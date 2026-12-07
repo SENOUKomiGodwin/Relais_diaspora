@@ -1,0 +1,26 @@
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+import { VitePWA } from "vite-plugin-pwa";
+
+export default defineConfig({
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: "autoUpdate",
+      manifest: {
+        name: "Relais Diaspora",
+        short_name: "Relais",
+        description: "Confiez une mission au pays, en toute confiance.",
+        theme_color: "#9A4B2B",
+        background_color: "#F8FAFC",
+        display: "standalone",
+        lang: "fr",
+        icons: [],
+      },
+    }),
+  ],
+  server: {
+    host: true,
+    port: 5173,
+  },
+});
