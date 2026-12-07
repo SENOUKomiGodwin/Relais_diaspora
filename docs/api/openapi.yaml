@@ -41,19 +41,78 @@ paths:
       x-ecran: ECR-03, ECR-27
       summary: Créer un compte
       description: >
-        - ECR-03 : Inscription Client - ECR-27 : Inscription Intervenant +
-        téléversement pièce d'identité
+        ECR-03 : inscription client (JSON). ECR-27 : inscription intervenant
+        avec téléversement de la pièce d'identité (multipart/form-data).
+        Pour role = intervenant, le champ document est obligatoire.
       requestBody:
         required: true
         content:
           application/json:
             schema:
               $ref: "#/components/schemas/RegisterInput"
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/RegisterProviderMultipart"
       responses:
         "201":
           description: Compte créé → ECR-04 Code de vérification
         "422":
           $ref: "#/components/responses/ValidationError"
+  /auth/otp/verify:
+    post:
+      tags:
+        - Auth
+      security: []
+      x-ecran: ECR-04
+      summary: Vérifier le code de confirmation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - code
+              properties:
+                email:
+                  type: string
+                  format: email
+                code:
+                  type: string
+                  example: "482915"
+      responses:
+        "200":
+          description: Code valide, compte activé
+        "422":
+          description: Code invalide ou expiré → message d'erreur sur ECR-04
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  /auth/otp/resend:
+    post:
+      tags:
+        - Auth
+      security: []
+      x-ecran: ECR-04
+      summary: Renvoyer le code de confirmation
+      description: Bouton « Renvoyer » de ECR-04, activé après le compte à rebours
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        "200":
+          description: Nouveau code envoyé
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /auth/login:
     post:
       tags:
@@ -61,8 +120,9 @@ paths:
       security: []
       x-ecran: ECR-02, ECR-04
       summary: Connexion
-      description: ECR-02 → saisie identifiants → ECR-04 Code de vérification → ECR-05
-        Accueil Client
+      description: >
+        ECR-02 → saisie identifiants → ECR-04 Code de vérification →
+        ECR-05 Accueil client.
       requestBody:
         required: true
         content:
@@ -85,7 +145,7 @@ paths:
                   description: ECR-04 Code de vérification
       responses:
         "200":
-          description: Connexion réussie → ECR-05 Accueil Client
+          description: Connexion réussie → ECR-05 Accueil client
           content:
             application/json:
               schema:
@@ -106,9 +166,23 @@ paths:
       security: []
       x-ecran: ECR-18
       summary: Demande de réinitialisation du mot de passe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+              properties:
+                email:
+                  type: string
+                  format: email
       responses:
         "200":
-          description: Lien/OTP de réinitialisation envoyé
+          description: Lien ou code de réinitialisation envoyé
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   /requests:
     get:
       tags:
@@ -116,8 +190,8 @@ paths:
       x-ecran: ECR-05, ECR-07, ECR-16
       summary: Lister les demandes
       description: >
-        - Intervenant → ECR-07 Liste des demandes disponibles - Client →
-        ECR-16 Mes demandes (mes propres publications)
+        Intervenant → ECR-07 Liste des demandes disponibles. Client →
+        ECR-16 Mes demandes (ses propres publications).
       parameters:
         - name: type
           in: query
@@ -134,7 +208,7 @@ paths:
             default: 1
       responses:
         "200":
-          description: Liste paginée — Affiche ECR-26 si vide / ECR-25 si hors connexion
+          description: Liste paginée. ECR-26 si vide, ECR-25 si hors connexion.
           content:
             application/json:
               schema:
@@ -149,7 +223,11 @@ paths:
         - Requests
       x-ecran: ECR-06
       summary: Publier une nouvelle demande
-      description: Depuis ECR-05 Accueil Client → bouton Nouvelle demande
+      description: >
+        Depuis ECR-05 Accueil client → bouton Nouvelle demande. Le bloc envoyé
+        doit correspondre au type : course, service, maison ou construction.
+        Un bloc d'un autre type est refusé (422). L'adresse exacte d'une
+        maison ne figure jamais dans les réponses publiques.
       requestBody:
         required: true
         content:
@@ -177,13 +255,32 @@ paths:
         - $ref: "#/components/parameters/Id"
       responses:
         "200":
-          description: "Détail complet + bouton : ECR-14 Faire une offre (intervenant) /
-            Voir les offres (client)"
+          description: >
+            Détail complet. Bouton ECR-14 Faire une offre pour l'intervenant,
+            liste des offres pour le client.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Request"
   "/requests/{id}/offers":
+    get:
+      tags:
+        - Offers
+      x-ecran: ECR-08
+      summary: Lister les offres reçues (client propriétaire de la demande)
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Liste des offres
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Offer"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       tags:
         - Offers
@@ -215,7 +312,7 @@ paths:
                   description: Filtré par le moteur de détection
       responses:
         "201":
-          description: Offre créée → ECR-22 Notifications (client averti)
+          description: Offre créée → notification du client (ECR-22)
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
@@ -226,8 +323,10 @@ paths:
         - Offers
       x-ecran: ECR-08
       summary: Accepter une offre et créer la mission
-      description: Client choisit une offre → crée la mission → ouvre ECR-09 Suivi de
-        mission
+      description: >
+        Le client choisit une offre → la mission est créée → ECR-09 Suivi de
+        mission. L'adresse exacte d'une maison est alors visible par le client
+        et le prestataire retenu uniquement.
       parameters:
         - $ref: "#/components/parameters/Id"
         - name: offerId
@@ -238,18 +337,80 @@ paths:
             format: uuid
       responses:
         "201":
-          description: Mission créée → Notifications ECR-22 aux deux parties
+          description: Mission créée → notifications aux deux parties (ECR-22)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Mission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  "/missions":
+    get:
+      tags:
+        - Missions
+      x-ecran: ECR-05
+      summary: Lister les missions de l'utilisateur
+      description: Missions en cours affichées sur ECR-05 Accueil client
+      responses:
+        "200":
+          description: Liste des missions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Mission"
+  "/missions/{id}":
+    get:
+      tags:
+        - Missions
+      x-ecran: ECR-09
+      summary: Lire la mission (statut, étapes, parties)
+      description: >
+        Réservé au client et au prestataire de la mission. Le champ
+        maison_address n'est renseigné que pour une maison, à partir de
+        l'acceptation de l'offre.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Mission
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  "/missions/{id}/cancel":
+    post:
+      tags:
+        - Missions
+      x-ecran: ECR-09
+      summary: Annuler la mission
+      description: Passe la mission à l'état annulée, selon les transitions autorisées
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Mission annulée
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Mission"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          description: Transition interdite (ex. mission déjà livrée) → ECR-26 Erreur
   "/missions/{id}/steps":
     post:
       tags:
         - Missions
       x-ecran: ECR-09, ECR-15
       summary: Déclarer une étape avec preuve
-      description: Intervenant dépose une photo/preuve → met à jour la frise de suivi
+      description: >
+        L'intervenant dépose une photo ou une preuve, et la frise de suivi est
+        mise à jour. Contrôles serveur : type et taille du fichier vérifiés,
+        métadonnées photo (EXIF) supprimées avant stockage.
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
@@ -270,18 +431,68 @@ paths:
                   format: binary
       responses:
         "201":
-          description: Étape enregistrée → ECR-22 Notifications du client
+          description: Étape enregistrée → notification du client (ECR-22)
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
           description: Transition interdite → ECR-26 État erreur
+  "/missions/{id}/delivery-code":
+    get:
+      tags:
+        - Missions
+      x-ecran: ECR-09
+      summary: Afficher le code de remise au client
+      description: >
+        Réservé au client. Le code est affiché sur ECR-09, avec la mention
+        « À partager à la livraison ». Il est donné à l'intervenant au moment
+        de la remise.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200":
+          description: Code de remise à usage unique
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: "482915"
+        "403":
+          $ref: "#/components/responses/Forbidden"
   "/missions/{id}/delivery-code/validate":
     post:
       tags:
         - Missions
-      x-ecran: ECR-09, ECR-17
-      summary: Valider la livraison avec le code à usage unique
-      description: Client saisit le code reçu → validation → ECR-17 Confirmation et reçu
+      x-ecran: ECR-09, ECR-17, ECR-30
+      summary: Valider la remise avec le code à usage unique et la preuve de livraison
+      description: >
+        Réservé à l'intervenant. Il saisit le code donné par le bénéficiaire au
+        moment de la remise, et joint une photo du reçu ou de la livraison. Un
+        code valide passe la mission à « livrée » et débloque le paiement après
+        confirmation du client.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: "#/components/schemas/DeliveryValidationInput"
+      responses:
+        "200":
+          description: Livraison validée, mission passée à « livrée »
+        "422":
+          description: Code invalide ou expiré → ECR-26 Erreur
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+  "/missions/{id}/disputes":
+    post:
+      tags:
+        - Missions
+      x-ecran: ECR-21
+      summary: Signaler un problème (ouvre un litige et gèle les fonds)
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
@@ -291,18 +502,22 @@ paths:
             schema:
               type: object
               required:
-                - code
+                - reason
               properties:
-                code:
+                reason:
                   type: string
-                  example: "482915"
+                  enum:
+                    - retard_important
+                    - recu_manquant
+                    - preuve_non_conforme
+                    - autre
+                description:
+                  type: string
       responses:
-        "200":
-          description: Livraison validée → Affiche ECR-17 Reçu
-        "422":
-          description: Code invalide ou expiré → ECR-26 Erreur
-        "429":
-          $ref: "#/components/responses/TooManyRequests"
+        "201":
+          description: Litige ouvert, fonds gelés jusqu'à décision du responsable
+        "409":
+          description: Litige déjà ouvert ou transition interdite
   "/missions/{id}/messages":
     get:
       tags:
@@ -313,20 +528,24 @@ paths:
         - $ref: "#/components/parameters/Id"
       responses:
         "200":
-          description: Messages (texte déjà masqué si besoin)
+          description: Messages, texte déjà masqué si nécessaire
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/Message"
+        "403":
+          $ref: "#/components/responses/Forbidden"
     post:
       tags:
         - Chat
       x-ecran: ECR-10
       summary: Envoyer un message dans la conversation
-      description: Détection automatique de coordonnées → message masqué +
-        avertissement dans ECR-10
+      description: >
+        Analyse serveur avant diffusion. Un message contenant des coordonnées
+        est refusé (422, code contact_bloque) et le bandeau rouge s'affiche
+        sur ECR-10.
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
@@ -343,7 +562,7 @@ paths:
                   maxLength: 2000
       responses:
         "201":
-          description: Message diffusé ou masqué
+          description: Message diffusé
           content:
             application/json:
               schema:
@@ -354,6 +573,19 @@ paths:
                   warning:
                     type: string
                     nullable: true
+        "422":
+          description: Message refusé, code contact_bloque
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: contact_bloque
+                  message:
+                    type: string
+                    example: Les coordonnées ne sont pas autorisées sur la plateforme.
         "429":
           $ref: "#/components/responses/TooManyRequests"
   "/missions/{id}/call-token":
@@ -362,11 +594,12 @@ paths:
         - Call
       x-ecran: ECR-11
       summary: Obtenir un jeton pour l'appel audio
+      description: Jeton de courte durée, délivré aux seuls participants. Aucun numéro n'est renvoyé.
       parameters:
         - $ref: "#/components/parameters/Id"
       responses:
         "200":
-          description: Jeton et URL de la salle → lance ECR-11 Appel audio
+          description: Jeton et URL de la salle, lance ECR-11 Appel audio
           content:
             application/json:
               schema:
@@ -387,7 +620,7 @@ paths:
         - Payments
       x-ecran: ECR-12
       summary: Initier le paiement d'une mission
-      description: Depuis ECR-09 Suivi de mission → bouton Payer
+      description: Depuis ECR-09 Suivi de mission → bouton Payer. Paiement simulé, aucun argent réel.
       parameters:
         - name: Idempotency-Key
           in: header
@@ -410,19 +643,22 @@ paths:
         "200":
           description: Rejeu idempotent, même résultat
         "201":
-          description: Paiement initié → Affiche ECR-12 Paiement (statut séquestre)
+          description: Paiement initié → ECR-12 Paiement (statut séquestre)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Payment"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
   "/payments/{id}/confirm":
     post:
       tags:
         - Payments
       x-ecran: ECR-12, ECR-17, ECR-20
       summary: Confirmer le paiement ou la réception
-      description: Client = remise validée / Intervenant = confirme réception → met à
-        jour ECR-20 Portefeuille
+      description: >
+        Double confirmation. Le client confirme la remise validée. L'intervenant
+        confirme la réception, ce qui met à jour ECR-20 Portefeuille.
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
@@ -442,55 +678,72 @@ paths:
                 $ref: "#/components/schemas/Payment"
         "409":
           description: Transition interdite → ECR-26 Erreur
-  /payments/methods:
+  "/payments/methods":
     get:
       tags:
         - Payments
       x-ecran: ECR-19
-      summary: Lister les moyens de paiement disponibles
-  /wallet/intervenant:
+      summary: Lister les moyens de paiement (simulés, valeurs masquées)
+      responses:
+        "200":
+          description: Liste des moyens de paiement
+  "/wallet/intervenant":
     get:
       tags:
         - Payments
       x-ecran: ECR-20
       summary: Consulter son portefeuille et l'historique
-  /profile:
+      responses:
+        "200":
+          description: Solde, montants en séquestre et historique des mouvements
+  "/profile":
     get:
       tags:
         - System
       x-ecran: ECR-13
       summary: Récupérer les données du profil utilisateur
-  /notifications:
+      responses:
+        "200":
+          description: Données du profil, sans e-mail ni téléphone d'autrui
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicUser"
+  "/notifications":
     get:
       tags:
         - System
       x-ecran: ECR-22
       summary: Lister toutes ses notifications
-  /reports:
-    post:
-      tags:
-        - System
-      x-ecran: ECR-21
-      summary: Soumettre un signalement ou un problème
-  /help:
+      responses:
+        "200":
+          description: Liste des notifications
+  "/help":
     get:
       tags:
         - System
       x-ecran: ECR-23
-      summary: Accéder à l'aide et la politique de confidentialité
-  /offline/status:
+      summary: Accéder à l'aide et à la politique de confidentialité
+      responses:
+        "200":
+          description: Contenu d'aide et politique de confidentialité
+  "/offline/status":
     get:
       tags:
         - System
       x-ecran: ECR-25, ECR-26
       summary: Voir l'état de synchronisation hors connexion
-  /webhooks/psp:
+      responses:
+        "200":
+          description: État de la synchronisation et date de la dernière mise à jour
+  "/webhooks/psp":
     post:
       tags:
         - Payments
       security: []
       x-ecran: ECR-12
-      summary: Webhook — Notification du prestataire de paiement
+      summary: Webhook, notification du simulateur de prestataire
+      description: Signature HMAC SHA-256 et horodatage vérifiés. Traitement idempotent.
       parameters:
         - name: X-Signature
           in: header
@@ -529,31 +782,7 @@ paths:
           description: Traité ou déjà traité → mise à jour du statut ECR-12
         "401":
           description: Signature ou horodatage invalide
-  "/backoffice/providers/{id}/validate":
-    post:
-      tags:
-        - Backoffice
-      x-ecran: ECR-24, ECR-27
-      summary: Valider ou refuser un intervenant
-      description: Examen de la pièce d'identité déposée via ECR-27
-      parameters:
-        - $ref: "#/components/parameters/Id"
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                approved:
-                  type: boolean
-                reason:
-                  type: string
-      responses:
-        "200":
-          description: Décision enregistrée → ECR-24 mise à jour
-        "403":
-          $ref: "#/components/responses/Forbidden"
-  /backoffice/providers:
+  "/backoffice/providers":
     get:
       tags:
         - Backoffice
@@ -571,7 +800,31 @@ paths:
       responses:
         "200":
           description: Liste des comptes
-  /backoffice/alerts:
+  "/backoffice/providers/{id}/validate":
+    post:
+      tags:
+        - Backoffice
+      x-ecran: ECR-24, ECR-27
+      summary: Valider ou refuser un intervenant
+      description: Examen de la pièce d'identité déposée via ECR-27. Décision tracée.
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                approved:
+                  type: boolean
+                reason:
+                  type: string
+      responses:
+        "200":
+          description: Décision enregistrée, ECR-24 mis à jour
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  "/backoffice/alerts":
     get:
       tags:
         - Backoffice
@@ -580,7 +833,7 @@ paths:
       responses:
         "200":
           description: Alertes ouvertes
-  /backoffice/disputes:
+  "/backoffice/disputes":
     get:
       tags:
         - Backoffice
@@ -595,6 +848,7 @@ paths:
         - Backoffice
       x-ecran: ECR-24
       summary: Trancher un litige (verser ou rembourser)
+      description: Décision tracée dans le journal d'audit
       parameters:
         - $ref: "#/components/parameters/Id"
       requestBody:
@@ -616,6 +870,15 @@ paths:
       responses:
         "200":
           description: Décision tracée
+  "/backoffice/audit":
+    get:
+      tags:
+        - Backoffice
+      x-ecran: ECR-24
+      summary: Journal des décisions du responsable (onglet Journal)
+      responses:
+        "200":
+          description: Liste des décisions tracées (date, auteur, motif)
 components:
   securitySchemes:
     bearerAuth:
@@ -660,6 +923,7 @@ components:
     RegisterInput:
       type: object
       required:
+        - full_name
         - pseudo
         - email
         - phone
@@ -667,6 +931,8 @@ components:
         - role
         - consent
       properties:
+        full_name:
+          type: string
         pseudo:
           type: string
         email:
@@ -682,9 +948,49 @@ components:
           enum:
             - client
             - intervenant
+        zone:
+          type: string
+          description: Zone d'intervention, obligatoire pour un intervenant (ECR-27)
         consent:
           type: boolean
-          description: Consentement loi 2019-014
+          description: Consentement, loi n° 2019-014
+    RegisterProviderMultipart:
+      type: object
+      required:
+        - full_name
+        - pseudo
+        - email
+        - phone
+        - password
+        - role
+        - consent
+        - zone
+        - document
+      properties:
+        full_name:
+          type: string
+        pseudo:
+          type: string
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+        password:
+          type: string
+          minLength: 10
+        role:
+          type: string
+          enum:
+            - intervenant
+        zone:
+          type: string
+        consent:
+          type: boolean
+        document:
+          type: string
+          format: binary
+          description: Pièce d'identité fictive (CNI ou passeport), contrôlée en type et taille
     PublicUser:
       type: object
       description: Aucun e-mail ni téléphone dans ce schéma.
@@ -696,13 +1002,15 @@ components:
           type: string
         role:
           type: string
-    RequestInput:
+    RequestBase:
       type: object
       required:
         - type
         - title
         - description
         - location
+        - budget_max_xof
+        - deadline_at
       properties:
         type:
           $ref: "#/components/schemas/RequestType"
@@ -712,18 +1020,29 @@ components:
           type: string
         location:
           type: string
+          description: Zone publique (quartier), jamais l'adresse exacte
         deadline_at:
           type: string
           format: date-time
         budget_max_xof:
           type: integer
           minimum: 1
-        details:
-          type: object
-          description: Champs propres au type, validés côté serveur
+    RequestInput:
+      allOf:
+        - $ref: "#/components/schemas/RequestBase"
+        - type: object
+          properties:
+            course:
+              $ref: "#/components/schemas/CourseDetails"
+            service:
+              $ref: "#/components/schemas/ServiceDetails"
+            maison:
+              $ref: "#/components/schemas/MaisonInput"
+            construction:
+              $ref: "#/components/schemas/ConstructionDetails"
     Request:
       allOf:
-        - $ref: "#/components/schemas/RequestInput"
+        - $ref: "#/components/schemas/RequestBase"
         - type: object
           properties:
             id:
@@ -733,6 +1052,128 @@ components:
               type: string
             client:
               $ref: "#/components/schemas/PublicUser"
+            course:
+              $ref: "#/components/schemas/CourseDetails"
+            service:
+              $ref: "#/components/schemas/ServiceDetails"
+            maison:
+              $ref: "#/components/schemas/MaisonPublic"
+            construction:
+              $ref: "#/components/schemas/ConstructionDetails"
+    CourseDetails:
+      type: object
+      required:
+        - pickup_place
+        - delivery_place
+        - items
+        - receipt_required
+      properties:
+        pickup_place:
+          type: string
+        delivery_place:
+          type: string
+        store_hint:
+          type: string
+        receipt_required:
+          type: boolean
+        items:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required:
+              - label
+              - quantity
+            properties:
+              label:
+                type: string
+              quantity:
+                type: integer
+                minimum: 1
+    ServiceDetails:
+      type: object
+      required:
+        - category
+        - appointment_at
+        - report_required
+      properties:
+        category:
+          type: string
+        appointment_at:
+          type: string
+          format: date-time
+        report_required:
+          type: boolean
+    MaisonPublic:
+      type: object
+      required:
+        - period_start
+        - period_end
+        - checks
+        - report_required
+      properties:
+        period_start:
+          type: string
+          format: date
+        period_end:
+          type: string
+          format: date
+        checks:
+          type: array
+          items:
+            type: string
+        report_required:
+          type: boolean
+    MaisonInput:
+      allOf:
+        - $ref: "#/components/schemas/MaisonPublic"
+        - type: object
+          required:
+            - exact_address
+          properties:
+            exact_address:
+              type: string
+              description: >
+                Adresse exacte saisie par le client. Jamais renvoyée dans une
+                réponse publique. Visible uniquement via Mission.maison_address,
+                après acceptation d'une offre.
+    ConstructionDetails:
+      type: object
+      required:
+        - work_type
+        - quote_required
+        - milestones
+      properties:
+        work_type:
+          type: string
+        quote_required:
+          type: boolean
+        milestones:
+          type: array
+          items:
+            type: object
+            required:
+              - label
+              - amount_xof
+            properties:
+              label:
+                type: string
+              amount_xof:
+                type: integer
+                minimum: 1
+    DeliveryValidationInput:
+      type: object
+      required:
+        - code
+      properties:
+        code:
+          type: string
+          example: "482915"
+          description: Code à 6 chiffres donné par le bénéficiaire
+        proof:
+          type: string
+          format: binary
+          description: Photo du reçu ou de la livraison, contrôlée en type et taille
     Offer:
       type: object
       properties:
@@ -757,6 +1198,13 @@ components:
           $ref: "#/components/schemas/PublicUser"
         provider:
           $ref: "#/components/schemas/PublicUser"
+        maison_address:
+          type: string
+          nullable: true
+          description: >
+            Adresse exacte d'une mission maison. Renseignée seulement pour le
+            client et le prestataire retenu, à partir de l'acceptation de l'offre.
+            Null pour les autres types de demande.
     Message:
       type: object
       properties:
