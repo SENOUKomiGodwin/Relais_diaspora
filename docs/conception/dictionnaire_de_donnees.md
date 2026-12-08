@@ -1,4 +1,6 @@
-# Relais Diaspora · Dictionnaire de donnée
+# Relais Diaspora · Dictionnaire de données
+
+Version 0.1 · J1 · Back-end
 
 ## Conventions
 
@@ -129,8 +131,21 @@ Historique des étapes. Table en ajout seul. Une première étape `attribuee` es
 | status | varchar(20) | NOT NULL | Statut atteint (même énumération que la mission) |
 | actor_id | uuid | FK users, NOT NULL | Qui a déclaré l'étape |
 | note | text | NULL | Texte masqué par la détection |
-| proof_file_id | uuid | FK files, NULL | Photo ou reçu |
+| proof_file_id | uuid | FK files, NULL | Première preuve, conservée pour l'historique. Les preuves complètes sont dans `mission_step_files` |
 | created_at | timestamptz | NOT NULL | Horodatage de l'étape |
+
+### mission_step_files
+
+Liaison N-N entre une étape et ses preuves (0 à 5 fichiers par étape). Table en ajout seul. Elle vient de l'association PROUVER du MCD (0,n de chaque côté).
+
+| Colonne | Type | Contraintes | Description |
+|---|---|---|---|
+| id | uuid | PK, défaut `gen_random_uuid()` | Le défaut PostgreSQL évite d'envoyer un identifiant lors d'un `attach()` Eloquent |
+| mission_step_id | uuid | FK mission_steps, NOT NULL | Étape |
+| file_id | uuid | FK files, NOT NULL | Fichier de preuve |
+| created_at | timestamptz | NOT NULL, défaut maintenant | Pas de `updated_at` |
+
+Contrainte : `UNIQUE (mission_step_id, file_id)`.
 
 ### files
 
@@ -239,6 +254,7 @@ WHERE status NOT IN ('echoue', 'rembourse');
 
 ### ledger_entries
 
+Journal d'écritures en ajout seul. Un trigger PostgreSQL refuse `UPDATE` et `DELETE`. Pour un paiement clôturé, la somme des débits égale la somme des crédits.
 
 | Colonne | Type | Contraintes | Description |
 |---|---|---|---|
@@ -324,6 +340,7 @@ Valeurs initiales (seeder) :
 | dispute.delay_hours | 72 | Délai avant litige pour non-réception |
 | otp.ttl_minutes | 5 | Durée de vie d'un OTP |
 | delivery_code.max_attempts | 5 | Essais du code de remise |
+| delivery_code.ttl_hours | 24 | Durée de validité du code de remise (à confirmer, ajouté en J4) |
 
 ### Tables fournies par Laravel
 
@@ -338,4 +355,17 @@ Valeurs initiales (seeder) :
 | request_type | course, service, maison, construction |
 | user_role | client, intervenant, responsable, admin |
 
+## 8. Règles d'intégrité hors SQL
 
+- La création d'une mission et de sa première étape `attribuee` se fait dans une seule transaction.
+- `address_private` n'est renvoyée qu'au client et à l'intervenant dont l'offre est acceptée.
+- Seul un intervenant avec `validation_status = valide` peut déposer une offre.
+- Un message n'est accepté que d'un participant de la mission. La détection passe avant l'enregistrement.
+- Un paiement ne passe à `cloture` qu'avec la double confirmation, ou après décision d'un responsable.
+- Toute transition d'état hors de la machine à états est refusée avec une erreur 409.
+
+## 9. Points à valider avec le binôme
+
+- Les champs de `details` à prévoir pour chaque type de demande (en lien avec les formulaires du front-end).
+- Les statuts affichés dans la frise, qui doivent suivre `mission_status`.
+- La durée de conservation des données par table (loi 2019-014), à inscrire dans le dossier de sécurité.
