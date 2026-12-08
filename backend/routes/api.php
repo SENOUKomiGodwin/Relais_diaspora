@@ -4,8 +4,14 @@ use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Backoffice\ValidateProviderController;
+use App\Http\Controllers\Files\ShowFileController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\Missions\CancelMissionController;
+use App\Http\Controllers\Missions\GenerateDeliveryCodeController;
+use App\Http\Controllers\Missions\IndexMissionsController;
 use App\Http\Controllers\Missions\ShowMissionController;
+use App\Http\Controllers\Missions\StoreStepController;
+use App\Http\Controllers\Missions\ValidateDeliveryCodeController;
 use App\Http\Controllers\Requests\AcceptOfferController;
 use App\Http\Controllers\Requests\CancelRequestController;
 use App\Http\Controllers\Requests\IndexOffersController;
@@ -50,5 +56,20 @@ Route::prefix('v1')->group(function () {
             ->whereUuid('id')
             ->whereUuid('offerId');
         Route::get('/missions/{id}', ShowMissionController::class)->whereUuid('id');
+
+        // J4 — suivi de mission : étapes avec preuves, code de
+        // remise, annulation, fichiers privés.
+        Route::get('/missions', IndexMissionsController::class);
+        Route::post('/missions/{id}/steps', StoreStepController::class)
+            ->middleware('throttle:steps')
+            ->whereUuid('id');
+        Route::post('/missions/{id}/delivery-code', GenerateDeliveryCodeController::class)
+            ->whereUuid('id');
+        Route::post('/missions/{id}/delivery-code/validate', ValidateDeliveryCodeController::class)
+            ->middleware('throttle:delivery-code')
+            ->whereUuid('id');
+        Route::post('/missions/{id}/cancel', CancelMissionController::class)
+            ->whereUuid('id');
+        Route::get('/files/{id}', ShowFileController::class)->whereUuid('id');
     });
 });
