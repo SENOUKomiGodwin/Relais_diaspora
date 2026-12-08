@@ -88,7 +88,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 docker compose exec postgres psql -U relais -d relais -c "CREATE DATABASE relais_test;"
 
 # 3. Tests et qualité dans le conteneur api
-docker compose exec api vendor/bin/pest              # Pest, 102 tests
+docker compose exec api vendor/bin/pest              # Pest, 184 tests
 docker compose exec api vendor/bin/pint --test        # style Laravel
 docker compose exec api vendor/bin/phpstan analyse --memory-limit=1G  # Larastan niveau 5
 ```
@@ -103,7 +103,8 @@ construction de l'image et analyse Trivy sur chaque pull request.
 
 Toutes les routes sont sous `/api/v1` et derrière `auth:sanctum`.
 Contrat détaillé : [`docs/api/openapi.yaml`](docs/api/openapi.yaml) ;
-parcours du code : [`docs/conception/guide-j3.md`](docs/conception/guide-j3.md).
+parcours du code : [`docs/conception/guide-j3.md`](docs/conception/guide-j3.md)
+(J3) et [`docs/conception/guide-j4.md`](docs/conception/guide-j4.md) (J4).
 
 | Méthode | Route | Rôle |
 |---|---|---|
@@ -112,15 +113,38 @@ parcours du code : [`docs/conception/guide-j3.md`](docs/conception/guide-j3.md).
 | GET | `/requests/{id}` | Détail (visibilité par rôle et par objet) |
 | POST | `/requests/{id}/cancel` | Annuler (client auteur, si `publiee`) |
 | POST | `/requests/{id}/offers` | Déposer une offre (intervenant validé) — limite 20/min |
-| GET | `/requests/{id}/offers` | Offres (client : toutes ; intervenant : les siennes) |
+| GET | `/requests/{id}/offers` | Offres (client : toutes ; intervenant : les siennes, liste vide sinon) |
 | POST | `/requests/{id}/offers/{offerId}/accept` | Attribuer → mission + 1ʳᵉ étape (transaction) |
-| GET | `/missions/{id}` | Mission et étapes (2 participants uniquement) |
+| GET | `/missions` | Mes missions (client ou intervenant), filtre `status` — J4 |
+| GET | `/missions/{id}` | Mission et étapes avec preuves (2 participants uniquement) |
+| POST | `/missions/{id}/steps` | Déclarer une étape + preuves (intervenant, multipart) — limite 10/min — J4 |
+| POST | `/missions/{id}/delivery-code` | Générer le code de remise (client, `en_route`) — J4 |
+| POST | `/missions/{id}/delivery-code/validate` | Valider la remise par code (intervenant) — J4 |
+| POST | `/missions/{id}/cancel` | Annuler une mission `attribuee` (client) — J4 |
+| GET | `/files/{id}` | Télécharger une preuve (2 participants uniquement) — J4 |
 
 Règles clés : `address_private` n'est visible que par le client auteur
 et, après attribution, par l'intervenant retenu ; une seule offre par
 intervenant et par demande ; une seule mission par demande
 (constraint UNIQUE + `lockForUpdate`) ; aucune réponse ne contient
 d'e-mail ni de téléphone.
+
+### J4 — suivi de mission, preuves et temps réel
+
+- **Machine à états** (`MissionStateMachine`) : `attribuee → en_cours →
+  preuve_deposee → en_route → livree → confirmee` (+ `annulee` depuis
+  `attribuee`). Toute autre transition → 409. `livree → confirmee` est
+  réservée au paiement (J6), non exposée.
+- **Preuves** : 0–5 images par étape (JPEG/PNG/WebP, 5 Mo, MIME réel
+  vérifié), ré-encodées par GD (EXIF/GPS supprimés), stockées sous UUID
+  sur le disque privé `local` — jamais de chemin exposé.
+- **Code de remise** : 6 chiffres généré par le client (mission
+  `en_route`), stocké haché, valable 24 h, 5 tentatives max, usage
+  unique ; le clair n'est renvoyé qu'une fois.
+- **Temps réel** : Reverb diffuse `MissionStatusChanged` sur le canal
+  privé `mission.{id}` après chaque transition ; authentification du
+  canal sous `/api/v1/broadcasting/auth` (Sanctum, Bearer). Procédure
+  d'abonnement : `guide-j4.md`.
 
 ## Pile technique
 

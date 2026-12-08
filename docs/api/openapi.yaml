@@ -199,8 +199,8 @@ paths:
       tags: [Offers]
       summary: >-
         Offres d'une demande : client auteur et back-office voient tout ;
-        un intervenant validé ne voit que SES offres et seulement s'il en
-        a déposé une sur cette demande.
+        un intervenant validé voit SES offres et reçoit une liste vide
+        (200) s'il n'en a pas déposé sur cette demande.
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       responses:
         '200':
@@ -238,7 +238,7 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Offre déjà déposée ou demande plus `publiee` }
-        '422': { $ref: '#/components/responses/ValidationError' }
+        '422': { description: Données invalides — dont `price_xof` > `budget_max_xof`, refusé uniquement pour les demandes de type `course` }
         '429': { $ref: '#/components/responses/TooManyRequests' }
   /requests/{id}/offers/{offerId}/accept:
     post:
@@ -263,12 +263,38 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { description: Offre introuvable sur cette demande }
         '409': { description: Demande déjà attribuée ou offre plus disponible }
+  /missions:
+    get:
+      tags: [Missions]
+      summary: >-
+        Lister MES missions (client ou intervenant), paginées —
+        nécessaire au mode hors connexion de la PWA. Filtre `status`
+        optionnel.
+      parameters:
+        - { name: status, in: query, schema: { $ref: '#/components/schemas/MissionStatus' } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+      responses:
+        '200':
+          description: Liste paginée (`data`, `links`, `meta`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Mission' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /missions/{id}:
     get:
       tags: [Missions]
       summary: >-
         Détail d'une mission avec ses étapes — réservé aux deux
-        participants (client et intervenant).
+        participants (client et intervenant). Les étapes exposent
+        leurs preuves sous forme d'identifiants de fichiers
+        (`proofs`), jamais de chemin disque ; le contenu se
+        télécharge via `GET /files/{id}`.
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       responses:
         '200':
@@ -285,7 +311,12 @@ paths:
   /missions/{id}/steps:
     post:
       tags: [Missions]
-      summary: Déclarer une étape avec preuve
+      summary: >-
+        Déclarer une étape de mission (intervenant uniquement,
+        multipart/form-data). `status` est l'étape VISÉE : la
+        transition réelle est décidée par la machine à états
+        serveur — `en_cours → preuve_deposee` exige au moins une
+        preuve. L'historique est en ajout seul.
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       requestBody:
         required: true
@@ -296,16 +327,75 @@ paths:
               required: [status]
               properties:
                 status: { $ref: '#/components/schemas/MissionStatus' }
-                note: { type: string }
-                proof: { type: string, format: binary }
+                note: { type: string, maxLength: 1000, description: Optionnel, filtré par le moteur de détection (J5) }
+                proofs:
+                  type: array
+                  maxItems: 5
+                  description: >-
+                    0 à 5 images (JPEG, PNG ou WebP, 5 Mo et 4096 px
+                    max par côté, type MIME réel vérifié). Obligatoire (≥1) pour
+                    l'étape `preuve_deposee`. Chaque image est
+                    ré-encodée côté serveur (métadonnées EXIF/GPS
+                    supprimées) et stockée sous un nom UUID sur un
+                    disque privé.
+                  items: { type: string, format: binary }
+            example:
+              status: preuve_deposee
+              note: Courses déposées au gardien
+              proofs:
+                - <fichier image>
       responses:
-        '201': { description: Étape enregistrée }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '409': { description: Transition interdite }
+        '201':
+          description: Étape créée (MissionStep avec `proofs`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/MissionStep' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Acteur non autorisé (client, tiers, intervenant non validé) }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Transition de mission non autorisée }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /missions/{id}/delivery-code:
+    post:
+      tags: [Missions]
+      summary: >-
+        Générer le code de remise (client uniquement, mission
+        `en_route`). Code à 6 chiffres stocké haché, valable 24 h
+        (`settings.delivery_code.ttl_hours`) ; un nouveau code
+        invalide l'ancien. Le code en clair n'est renvoyé QUE dans
+        cette réponse — jamais stocké, journalisé ni rediffusé.
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: >-
+            Mission + `delivery_code` en clair (uniquement ici).
+            Le destinataire communique ce code à l'intervenant.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Mission' }
+                  delivery_code: { type: string, example: '482915' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Acteur non autorisé (intervenant, tiers) }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Mission pas en état `en_route` }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
   /missions/{id}/delivery-code/validate:
     post:
       tags: [Missions]
-      summary: Valider la remise avec le code à usage unique
+      summary: >-
+        Valider la remise (intervenant uniquement). Code faux ou
+        expiré : 422 et compteur +1 ; au-delà de
+        `settings.delivery_code.max_attempts` (5) : 429 et le code
+        est invalidé. Succès : mission `livree`,
+        `delivered_at` posé, hash effacé (usage unique), étape
+        créée.
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       requestBody:
         required: true
@@ -315,11 +405,62 @@ paths:
               type: object
               required: [code]
               properties:
-                code: { type: string, example: '482915' }
+                code: { type: string, pattern: '^[0-9]{6}$', example: '482915' }
       responses:
-        '200': { description: Livraison validée }
-        '422': { description: Code invalide ou expiré }
-        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '200':
+          description: Mission passée à `livree`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Mission' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Acteur non autorisé (client, tiers) }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Mission pas en état `en_route` }
+        '422': { description: Code invalide, expiré ou déjà utilisé }
+        '429': { description: Quota de tentatives dépassé (code invalidé) ou limite de débit }
+  /missions/{id}/cancel:
+    post:
+      tags: [Missions]
+      summary: >-
+        Annuler une mission (client uniquement, uniquement depuis
+        `attribuee`). Crée une étape `annulee` dans la même
+        transaction.
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: Mission annulée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Mission' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Acteur non autorisé (intervenant, tiers) }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Mission plus au statut `attribuee` }
+  /files/{id}:
+    get:
+      tags: [Missions]
+      summary: >-
+        Télécharger une preuve (participants de la mission
+        uniquement). Fichier privé streamé avec le `Content-Type`
+        contrôlé et `X-Content-Type-Options: nosniff` ; nom
+        d'origine jamais exposé (UUID).
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: Contenu binaire de l'image
+          content:
+            image/jpeg: {}
+            image/png: {}
+            image/webp: {}
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
   /missions/{id}/messages:
     get:
       tags: [Chat]
@@ -767,6 +908,24 @@ components:
         status: { $ref: '#/components/schemas/MissionStatus' }
         actor: { $ref: '#/components/schemas/PublicUser' }
         note: { type: string, nullable: true }
+        proofs:
+          type: array
+          description: >-
+            Preuves jointes (0 à 5). Identifiants et métadonnées
+            seulement — le contenu se télécharge via `GET /files/{id}`.
+          items: { $ref: '#/components/schemas/File' }
+        created_at: { type: string, format: date-time }
+    File:
+      type: object
+      description: >-
+        Vue publique d'un fichier privé : identifiants et
+        métadonnées seulement. Aucun chemin disque n'est jamais
+        exposé.
+      properties:
+        id: { type: string, format: uuid }
+        kind: { type: string, enum: [receipt, proof] }
+        mime_type: { type: string, example: image/jpeg }
+        size_bytes: { type: integer }
         created_at: { type: string, format: date-time }
     Message:
       type: object

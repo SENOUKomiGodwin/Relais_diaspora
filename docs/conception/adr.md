@@ -88,3 +88,43 @@
 - Le journal sert de preuve en cas de litige et se vérifie par un test (débits égaux aux crédits sur un paiement clôturé).
 - Une autre devise obligerait à ajouter une colonne de devise et des règles de conversion.
 - Le trigger doit faire partie d'une migration testée, y compris un test qui vérifie qu'un `UPDATE` échoue.
+
+---
+
+## ADR-005 · Fichiers de preuve privés servis par l'API (ré-encodage GD, droits par objet)
+
+**Contexte.** Les étapes de mission acceptent des photos et des reçus (preuves). Ces images peuvent contenir des métadonnées EXIF/GPS qui localiseraient précisément le client ou l'intervenant — contraire à la promesse « sans jamais échanger de contacts ». Elles ne doivent pas être accessibles publiquement : un identifiant deviné ne doit rien révéler.
+
+**Décision.** Les preuves sont stockées sur le disque privé `local` (volume `app_storage`), sous un nom UUID généré — jamais le nom d'origine, jamais d'URL publique. Chaque image est **ré-encodée par GD** avant stockage : le ré-encodage supprime EXIF et GPS par construction. Le téléchargement ne passe que par `GET /api/v1/files/{id}`, qui vérifie les droits par objet (`MissionFilePolicy` : les deux participants de la mission) puis stream avec `Content-Type` contrôlé et `X-Content-Type-Options: nosniff`. Le type MIME réel est vérifié par `fileinfo` à l'envoi (JPEG/PNG/WebP, 5 Mo, 5 fichiers par étape).
+
+**Alternatives écartées.**
+
+- _Lien public ou URL signée_ : une URL fuitée (journal, historique, capture) donne accès au fichier sans contrôle.
+- _Suppression des EXIF par parsing_ : fragile — chaque format a ses métadonnées ; le ré-encodage pixel par pixel est le seul moyen fiable de tout supprimer.
+- _Stockage base64 en base_ : alourdit la base et complique le streaming.
+
+**Conséquences.**
+
+- Dépendance système `gd` ajoutée au Dockerfile (seule autorisée) — présente dans les images `dev` et `runtime`.
+- Le `Content-Type` servi est la valeur contrôlée en base, jamais déduit du nom de fichier.
+- Une étape `preuve_deposee` sans preuve valide est refusée en 422 : la preuve fait partie de la transition, pas d'un ajout ultérieur.
+
+---
+
+## ADR-006 · Code de remise : généré par le client, haché, à usage unique
+
+**Contexte.** La transition `en_route → livree` doit prouver que le destinataire a réellement reçu la livraison, sans contact entre les parties. Un code suffit si l'intervenant ne peut ni le deviner ni le réutiliser.
+
+**Décision.** Le **client** génère un code à 6 chiffres (`random_int`) quand la mission est `en_route` — c'est le destinataire qui reçoit la livraison et qui le communique à l'intervenant. Le code est stocké **haché** dans `delivery_code_hash` (comme un mot de passe), avec `delivery_code_expires_at` (24 h par défaut, `settings.delivery_code.ttl_hours`) et `delivery_code_attempts` à 0. Le clair n'est renvoyé qu'une fois, dans la réponse de génération — jamais journalisé, diffusé ni relu. La validation par l'intervenant : code faux/expiré → 422 et compteur +1 (commit hors transaction pour que l'échec ne l'annule pas) ; au-delà de `delivery_code.max_attempts` (5) → 429 et invalidation ; succès → mission `livree`, `delivered_at` posé, **hash effacé** (usage unique), étape créée. Un nouveau code invalide l'ancien.
+
+**Alternatives écartées.**
+
+- _Code généré par l'intervenant ou le serveur_ : ne prouve pas la remise — le fournisseur pourrait « se livrer à lui-même ».
+- _Code stocké en clair_ : une fuite de base ou de sauvegarde donnerait des codes valides.
+- _Lien de confirmation cliqué par le client_ : plus lourd (navigation, expiration de session) pour le même niveau de preuve ; le code fonctionne même sans smartphone du client sous la main.
+
+**Conséquences.**
+
+- Le client doit être joignable au moment de la remise pour communiquer le code — cohérent avec le scénario « la famille reçoit pour le diaspora ».
+- Le compteur de tentatives est une donnée de sécurité : il doit survivre aux échecs (d'où l'UPDATE hors transaction dans `ValidateDeliveryCode`).
+- La transition `livree → confirmee` reste réservée au paiement (J6) : la machine à états la connaît, aucune route ne l'expose.
