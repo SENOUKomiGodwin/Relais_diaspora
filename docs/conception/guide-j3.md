@@ -101,9 +101,11 @@ Toute la logique est testable sans HTTP et localisée dans
 5. **`app/Domains/Requests/Application/SubmitOffer.php`** — les
    conditions métier, dans l'ordre :
    - demande `publiee` sinon **409** ;
-   - `price_xof ≤ budget_max_xof` si la demande en fixe un, sinon
-     `ValidationException` → **422** (décision à confirmer : on refuse
-     plutôt que de laisser le client trier) ;
+   - `price_xof ≤ budget_max_xof` **uniquement pour les demandes de
+     type `course`** (ajustement J4 confirmé avec le binôme : pour
+     `service`, `maison` et `construction`, le budget est indicatif
+     et une offre peut le dépasser), sinon `ValidationException` →
+     **422** ;
    - une seule offre par intervenant → pré-vérification **409**, et la
      contrainte `UNIQUE(request_id, provider_id)` rattrape la course
      en 409 aussi (code `23505` intercepté).
@@ -169,8 +171,9 @@ Le `mission` est eager-loadé (`with('mission')`) pour éviter un N+1.
 Les offres (`GET /requests/{id}/offers`) : client auteur et back-office
 voient tout ; un intervenant validé **qui a déposé une offre** sur la
 demande ne voit que la sienne — la liste révèle les prix des
-concurrents, donc un intervenant sans offre reçoit 403 (décision à
-confirmer).
+concurrents. Un intervenant sans offre reçoit **200 avec une liste
+vide** (ajustement J4 : l'absence d'offre n'est pas un problème de
+droits).
 
 ---
 

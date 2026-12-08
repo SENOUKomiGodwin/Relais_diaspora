@@ -22,6 +22,12 @@ use Illuminate\Support\Carbon;
  * @property string $client_id
  * @property string $provider_id
  * @property MissionStatus $status
+ * @property string|null $delivery_code_hash
+ * @property Carbon|null $delivery_code_expires_at
+ * @property int $delivery_code_attempts
+ * @property Carbon|null $delivered_at
+ * @property Carbon|null $confirmed_at
+ * @property Carbon|null $cancelled_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read ServiceRequest $request
@@ -36,6 +42,12 @@ use Illuminate\Support\Carbon;
     'client_id',
     'provider_id',
     'status',
+    'delivery_code_hash',
+    'delivery_code_expires_at',
+    'delivery_code_attempts',
+    'delivered_at',
+    'confirmed_at',
+    'cancelled_at',
 ])]
 class Mission extends Model
 {
@@ -86,6 +98,10 @@ class Mission extends Model
     {
         return [
             'status' => MissionStatus::class,
+            'delivery_code_expires_at' => 'datetime',
+            'delivered_at' => 'datetime',
+            'confirmed_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 }

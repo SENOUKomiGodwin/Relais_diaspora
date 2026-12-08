@@ -24,10 +24,12 @@ class OfferPolicy
 
     /**
      * Lire les offres d'une demande : le client auteur voit tout,
-     * le back-office voit tout, un intervenant validé ne voit la
-     * liste que s'il a déposé une offre sur cette demande (la
-     * liste révèle les prix des concurrents). Dans tous les cas,
-     * le contrôleur ne renvoie à un intervenant que SES offres.
+     * le back-office voit tout, tout intervenant validé peut lire
+     * la route — mais le contrôleur ne lui renvoie que SES offres,
+     * donc une liste vide (200) s'il n'en a pas déposé (décision
+     * confirmée avec le binôme en J4 : la route n'est plus un
+     * oracle d'existence des offres concurrentes, elle renvoie
+     * toujours du vide pour un intervenant sans offre).
      */
     public function viewAny(User $user, ServiceRequest $request): bool
     {
@@ -35,8 +37,7 @@ class OfferPolicy
             return true;
         }
 
-        return $user->isValidatedProvider()
-            && $request->offers()->where('provider_id', $user->id)->exists();
+        return $user->isValidatedProvider();
     }
 
     /** Accepter une offre : le client auteur de la demande. */

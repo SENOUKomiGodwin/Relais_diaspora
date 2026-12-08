@@ -34,6 +34,10 @@ class SettingsSeeder extends Seeder
                 'value' => 5,
                 'description' => 'Essais du code de remise',
             ],
+            'delivery_code.ttl_hours' => [
+                'value' => 24,
+                'description' => 'Durée de vie du code de remise en heures',
+            ],
         ];
 
         foreach ($settings as $key => $setting) {

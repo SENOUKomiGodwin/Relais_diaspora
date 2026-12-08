@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Carbon;
 
 /**
@@ -48,6 +49,18 @@ class MissionStep extends Model
     public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'actor_id');
+    }
+
+    /**
+     * Preuves jointes à l'étape (table de liaison mission_step_files,
+     * 0 à 5 fichiers). `proof_file_id` reste la première preuve
+     * historique du dictionnaire de données.
+     *
+     * @return BelongsToMany<File, $this>
+     */
+    public function files(): BelongsToMany
+    {
+        return $this->belongsToMany(File::class, 'mission_step_files', 'mission_step_id', 'file_id');
     }
 
     protected function casts(): array

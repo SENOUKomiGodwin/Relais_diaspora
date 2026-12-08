@@ -20,6 +20,7 @@ class MissionStepResource extends JsonResource
             'status' => $step->status->value,
             'actor' => new PublicUserResource($this->whenLoaded('actor')),
             'note' => $step->note,
+            'proofs' => FileResource::collection($this->whenLoaded('files')),
             'created_at' => $step->created_at?->toIso8601String(),
         ];
     }

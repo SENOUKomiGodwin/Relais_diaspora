@@ -13,6 +13,16 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
     )
+    // Canaux privés Reverb + endpoint d'authentification
+    // POST|GET /api/v1/broadcasting/auth derrière auth:sanctum
+    // (jeton Bearer, consommable depuis le front React). On passe
+    // par withBroadcasting plutôt que by withRouting(channels:) :
+    // ce dernier enregistrerait aussi /broadcasting/auth en
+    // middleware « web » (CSRF), inutile pour une API Sanctum.
+    ->withBroadcasting(
+        channels: __DIR__.'/../routes/channels.php',
+        attributes: ['prefix' => 'api/v1', 'middleware' => ['auth:sanctum']],
+    )
     ->withMiddleware(function (Middleware $middleware): void {
         // Alias « role:client,admin » pour restreindre par rôle.
         $middleware->alias([

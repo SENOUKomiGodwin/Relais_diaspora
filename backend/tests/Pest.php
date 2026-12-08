@@ -3,10 +3,12 @@
 use App\Domains\Identity\Domain\ProviderValidationStatus;
 use App\Domains\Requests\Domain\RequestStatus;
 use App\Domains\Requests\Domain\RequestType;
+use App\Models\Mission;
 use App\Models\Offer;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
 /*
@@ -139,7 +141,67 @@ function makeOffer(ServiceRequest $request, User $provider, array $attributes = 
     ], $attributes));
 }
 
-/** Corps JSON valide pour `POST /requests/{id}/offers`. */
+/**
+ * Crée une mission directement en base, avec sa demande
+ * `attribuee`, son offre `acceptee` et sa première étape —
+ * l'état dans lequel AcceptOffer laisse une mission.
+ */
+function makeMission(User $client, User $provider, string $status = 'attribuee'): Mission
+{
+    $request = makeRequest($client, ['status' => RequestStatus::Attribuee->value]);
+    $offer = makeOffer($request, $provider, ['status' => 'acceptee']);
+
+    $mission = Mission::create([
+        'request_id' => $request->id,
+        'offer_id' => $offer->id,
+        'client_id' => $client->id,
+        'provider_id' => $provider->id,
+        'status' => $status,
+    ]);
+
+    $mission->steps()->create([
+        'status' => 'attribuee',
+        'actor_id' => $client->id,
+    ]);
+
+    return $mission;
+}
+
+/**
+ * UploadFile image réel (GD) pour les tests de preuves : le
+ * contenu est une vraie image, pas un faux fichier texte.
+ */
+function imageUpload(string $name = 'preuve.jpg', int $size = 64): UploadedFile
+{
+    $path = (string) tempnam(sys_get_temp_dir(), 'test-img-');
+
+    $image = imagecreatetruecolor($size, $size);
+    imagefill($image, 0, 0, imagecolorallocate($image, 120, 140, 160));
+    imagejpeg($image, $path, 90);
+    imagedestroy($image);
+
+    return new UploadedFile($path, $name, 'image/jpeg', null, true);
+}
+
+/**
+ * Image JPEG réelle de dimensions arbitraires — pour tester la
+ * borne anti « bombe de décompression » sans allouer de gros
+ * bitmap (ex. 5000×8 px : peu de pixels, grande largeur).
+ */
+function sizedImageUpload(int $width, int $height): UploadedFile
+{
+    $path = (string) tempnam(sys_get_temp_dir(), 'test-img-');
+
+    $image = imagecreatetruecolor($width, $height);
+    imagefill($image, 0, 0, imagecolorallocate($image, 120, 140, 160));
+    imagejpeg($image, $path, 90);
+    imagedestroy($image);
+
+    return new UploadedFile($path, 'grande.jpg', 'image/jpeg', null, true);
+}
+
+/**
+ * Corps JSON valide pour `POST /requests/{id}/offers`. */
 function offerPayload(int $price = 10000, int $delay = 24): array
 {
     return ['price_xof' => $price, 'delay_hours' => $delay, 'message' => 'Je peux m\'en charger.'];

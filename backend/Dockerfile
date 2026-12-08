@@ -9,11 +9,17 @@ ARG COMPOSER_VERSION=2.11.3
 ARG REDIS_EXT_VERSION=6.3.0
 
 # Outils de build des extensions + dépendances système minimales.
+# libpng/libjpeg-turbo/freetype/libwebp : requis pour compiler et
+# faire fonctionner l'extension gd (ré-encodage des preuves J4,
+# suppression des métadonnées EXIF/GPS — voir StoreProofFile).
 RUN apk add --no-cache --virtual .build-deps $PHPIZE_DEPS linux-headers \
         libpq-dev icu-dev libzip-dev oniguruma-dev curl-dev \
+        libpng-dev libjpeg-turbo-dev freetype-dev libwebp-dev \
     && apk add --no-cache bash curl git unzip libpq icu-libs oniguruma libzip curl \
+        libpng libjpeg-turbo freetype libwebp \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" pdo_pgsql bcmath intl zip pcntl opcache \
-        mbstring curl fileinfo \
+        mbstring curl fileinfo gd \
     && pecl install "redis-${REDIS_EXT_VERSION}" \
     && docker-php-ext-enable redis \
     && curl -fsSL "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar" -o /usr/local/bin/composer \

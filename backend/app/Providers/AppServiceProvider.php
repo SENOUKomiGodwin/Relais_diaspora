@@ -2,8 +2,11 @@
 
 namespace App\Providers;
 
+use App\Models\File;
+use App\Policies\MissionFilePolicy;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -22,6 +25,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // La policy des fichiers privés s'appelle MissionFilePolicy
+        // (décision J4) : Laravel devine « FilePolicy » depuis le
+        // modèle File, on fait le lien explicitement.
+        Gate::policy(File::class, MissionFilePolicy::class);
+
         // Limitation de débit des tentatives de connexion / vérification
         // d'OTP : 5 tentatives par minute et par IP + e-mail.
         // Le stockage est Redis en production (CACHE_STORE=redis),
@@ -44,6 +52,22 @@ class AppServiceProvider extends ServiceProvider
         // répondre à plusieurs demandes publiées en peu de temps.
         RateLimiter::for('offers', function (Request $request) {
             return Limit::perMinute(20)->by('offers|'.$request->user()?->id);
+        });
+
+        // Déclaration d'étapes avec preuves (upload multipart) :
+        // 10 par minute et par utilisateur — chaque appel peut
+        // transférer jusqu'à 5 images de 5 Mo, la limite protège
+        // la bande passante et le disque.
+        RateLimiter::for('steps', function (Request $request) {
+            return Limit::perMinute(10)->by('steps|'.$request->user()?->id);
+        });
+
+        // Validation du code de remise : 10 par minute et par
+        // utilisateur. Le quota métier (delivery_code.max_attempts)
+        // reste la vraie barrière contre la force brute ; ce limiteur
+        // protège la route elle-même.
+        RateLimiter::for('delivery-code', function (Request $request) {
+            return Limit::perMinute(10)->by('delivery-code|'.$request->user()?->id);
         });
     }
 }
