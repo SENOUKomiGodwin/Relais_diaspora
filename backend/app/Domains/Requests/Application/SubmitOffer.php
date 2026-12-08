@@ -4,6 +4,7 @@ namespace App\Domains\Requests\Application;
 
 use App\Domains\Requests\Domain\OfferStatus;
 use App\Domains\Requests\Domain\RequestStatus;
+use App\Domains\Requests\Domain\RequestType;
 use App\Models\Offer;
 use App\Models\ServiceRequest;
 use App\Models\User;
@@ -16,8 +17,10 @@ use Illuminate\Validation\ValidationException;
  * Conditions vérifiées ici (la policy a déjà vérifié le rôle et le
  * statut de validation) :
  * - la demande est au statut `publiee` (409 sinon) ;
- * - le prix proposé ne dépasse pas `budget_max_xof` si la demande en
- *   fixe un (422 — décision à confirmer, voir rapport J3) ;
+ * - le prix proposé ne dépasse pas `budget_max_xof` UNIQUEMENT
+ *   pour une demande de type `course` (422 — décision confirmée
+ *   avec le binôme en J4 : pour service, maison et construction
+ *   le budget est indicatif et une offre peut le dépasser) ;
  * - une seule offre par intervenant et par demande : pré-vérification
  *   pour un 409 propre, et la contrainte UNIQUE (request_id,
  *   provider_id) rattrape la course en 409 aussi.
@@ -31,10 +34,13 @@ class SubmitOffer
     {
         abort_if($request->status !== RequestStatus::Publiee, 409, 'Cette demande n\'est plus ouverte aux offres.');
 
-        // Plafond budgétaire : une offre au-dessus du budget affiché
-        // est refusée (422). À confirmer avec le binôme : on préfère
-        // refuser plutôt que laisser le client filtrer lui-même.
-        if ($request->budget_max_xof !== null && $data['price_xof'] > $request->budget_max_xof) {
+        // Plafond budgétaire : réservé aux courses (le client paie
+        // les articles un par un). Pour les autres types le budget
+        // est indicatif : l'offre peut le dépasser, le client
+        // tranche en connaissance de cause.
+        if ($request->type === RequestType::Course
+            && $request->budget_max_xof !== null
+            && $data['price_xof'] > $request->budget_max_xof) {
             throw ValidationException::withMessages([
                 'price_xof' => 'Le prix proposé dépasse le budget maximum de la demande.',
             ]);

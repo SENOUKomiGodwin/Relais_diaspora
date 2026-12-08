@@ -39,14 +39,18 @@ it('un intervenant ne voit que sa propre offre', function () {
         ->and($response->json('data.0.price_xof'))->toBe(10000);
 });
 
-it('un intervenant sans offre sur la demande reçoit 403', function () {
+it('un intervenant sans offre reçoit 200 avec une liste vide', function () {
+    // Décision J4 : plus de 403 — la route renvoie toujours du
+    // vide à un intervenant validé sans offre sur la demande.
     $request = makeRequest(clientUser());
     $provider = validatedProvider();
     makeOffer($request, validatedProvider());
 
-    $this->actingAs($provider, 'sanctum')
+    $response = $this->actingAs($provider, 'sanctum')
         ->getJson("/api/v1/requests/{$request->id}/offers")
-        ->assertForbidden();
+        ->assertOk();
+
+    expect($response->json('data'))->toBe([]);
 });
 
 it('un intervenant non validé reçoit 403', function () {

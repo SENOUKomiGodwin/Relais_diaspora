@@ -86,6 +86,29 @@ it('accepte une offre exactement au budget_max_xof', function () {
         ->assertCreated();
 });
 
+it('accepte une offre au-dessus du budget pour les types non-course (décision J4)', function (string $type) {
+    // Le plafond budgétaire ne s'applique qu'aux courses : pour
+    // service, maison et construction le budget est indicatif.
+    $request = makeRequest(clientUser(), [
+        'type' => $type,
+        'budget_max_xof' => 8000,
+        'details' => match ($type) {
+            'service' => ['category' => 'ménage'],
+            'maison' => [
+                'period_start' => now()->addDay()->toIso8601String(),
+                'period_end' => now()->addDays(10)->toIso8601String(),
+            ],
+            'construction' => ['work_type' => 'gros œuvre', 'quote_required' => false],
+            default => ['pickup_place' => 'A', 'delivery_place' => 'B'],
+        },
+    ]);
+    $provider = validatedProvider();
+
+    $this->actingAs($provider, 'sanctum')
+        ->postJson("/api/v1/requests/{$request->id}/offers", offerPayload(9000))
+        ->assertCreated();
+})->with(['service', 'maison', 'construction']);
+
 it('valide les champs de l\'offre', function () {
     $request = makeRequest(clientUser());
     $provider = validatedProvider();
