@@ -15,7 +15,10 @@ return [
     |
     */
 
-    'default' => env('BROADCAST_CONNECTION', 'log'),
+    // « ?: 'log' » : une variable définie mais VIDE (ex. YAML null
+    // non quoté) donnerait une connexion '' inexistante et ferait
+    // échouer le boot dès routes/channels.php (Broadcast::channel).
+    'default' => env('BROADCAST_CONNECTION', 'log') ?: 'log',
 
     /*
     |--------------------------------------------------------------------------

@@ -46,7 +46,10 @@ jobs:
       CACHE_STORE: array
       QUEUE_CONNECTION: sync
       SESSION_DRIVER: array
-      BROADCAST_CONNECTION: null
+      # « null » quoté : sans guillemets YAML l'envoie vide et
+      # broadcasting.default devient '' → « connection [] is not
+      # defined » dès le chargement de routes/channels.php (J4).
+      BROADCAST_CONNECTION: "null"
       LOG_CHANNEL: stderr
 
     steps:
