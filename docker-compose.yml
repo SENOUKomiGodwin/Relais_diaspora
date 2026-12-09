@@ -29,6 +29,9 @@ x-laravel-env: &laravel-env
   LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
   LIVEKIT_URL: ${LIVEKIT_URL:-ws://localhost:7880}
   PSP_WEBHOOK_SECRET: ${PSP_WEBHOOK_SECRET}
+  # URL interne du simulateur de paiement (J6) — réseau `app`,
+  # aucun port publié. Vide = pas d'appel sortant.
+  PSP_SIMULATOR_URL: ${PSP_SIMULATOR_URL:-http://psp-simulator:8080}
 
 x-laravel: &laravel
   build:
@@ -210,14 +213,21 @@ services:
       timeout: 5s
       retries: 5
 
-  # Simulateur de prestataire de paiement (succès, échec, retard, rejeu) - J6
+  # Simulateur de prestataire de paiement (J6) : succès, échec,
+  # retard et rejeu. Réseau `app` uniquement, AUCUN port publié —
+  # seule l'API peut l'appeler. En production, un vrai PSP agréé
+  # remplacerait ce service (conserver l'argent de tiers est une
+  # activité réglementée).
   psp-simulator:
     build:
       context: ./psp-simulator
-    profiles: ["psp"]
     environment:
       PSP_WEBHOOK_URL: http://nginx:8080/api/v1/webhooks/psp
       PSP_WEBHOOK_SECRET: ${PSP_WEBHOOK_SECRET}
+      # Scénario par défaut : success | failed | delayed | replay
+      PSP_SCENARIO: ${PSP_SCENARIO:-success}
+      PSP_DELAY_SECONDS: ${PSP_DELAY_SECONDS:-5}
+      PSP_PORT: 8080
     networks:
       - app
     security_opt:

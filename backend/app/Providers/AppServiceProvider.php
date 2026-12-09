@@ -76,5 +76,32 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('messages', function (Request $request) {
             return Limit::perMinute(30)->by('messages|'.$request->user()?->id);
         });
+
+        // J6 — paiements : 10 par minute et par utilisateur pour
+        // l'initiation et l'ouverture de litige (une opération
+        // n'est jamais urgente, le séquestre absorbe le délai).
+        RateLimiter::for('payments', function (Request $request) {
+            return Limit::perMinute(10)->by('payments|'.$request->user()?->id);
+        });
+
+        // Demande d'OTP de paiement : 10 par minute et par
+        // utilisateur et par paiement.
+        RateLimiter::for('payment-otp', function (Request $request) {
+            return Limit::perMinute(10)->by('payotp|'.$request->user()?->id.'|'.$request->route('id'));
+        });
+
+        // Vérification de l'OTP : 10 par minute et par
+        // utilisateur et par paiement — la vraie barrière reste
+        // le code à 6 chiffres haché et à usage unique.
+        RateLimiter::for('payment-confirm', function (Request $request) {
+            return Limit::perMinute(10)->by('payconfirm|'.$request->user()?->id.'|'.$request->route('id'));
+        });
+
+        // Webhooks PSP publics : 60 par minute et par IP — un
+        // PSP légitime émet peu d'événements, la limite bloque
+        // le balayage et les rejeux en rafale.
+        RateLimiter::for('webhooks', function (Request $request) {
+            return Limit::perMinute(60)->by('webhooks|'.$request->ip());
+        });
     }
 }

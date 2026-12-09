@@ -5,10 +5,14 @@ use App\Domains\Requests\Domain\RequestStatus;
 use App\Domains\Requests\Domain\RequestType;
 use App\Models\Mission;
 use App\Models\Offer;
+use App\Models\Payment;
 use App\Models\ServiceRequest;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
 /*
@@ -213,6 +217,89 @@ function acceptChatPolicy(User $user): User
 function offerPayload(int $price = 10000, int $delay = 24): array
 {
     return ['price_xof' => $price, 'delay_hours' => $delay, 'message' => 'Je peux m\'en charger.'];
+}
+
+/*
+|--------------------------------------------------------------------------
+| Helpers J6 — paiement, webhook PSP signé, OTP de paiement
+|--------------------------------------------------------------------------
+|
+| Le webhook est signé exactement comme le simulateur :
+| X-Signature = HMAC-SHA256("timestamp.corps_brut", secret) et
+| X-Timestamp = unix time. Le secret de test est fixé dans
+| phpunit.xml (PSP_WEBHOOK_SECRET=test-webhook-secret).
+|
+*/
+
+/** Corps d'un webhook PSP pour un paiement donné. */
+function webhookBody(Payment $payment, string $type, ?string $eventId = null, array $extra = []): array
+{
+    return [
+        'event_id' => $eventId ?? 'evt-'.bin2hex(random_bytes(8)),
+        'type' => $type,
+        'payload' => array_merge([
+            'payment_id' => $payment->id,
+            'psp_reference' => 'psp-test',
+            'amount_xof' => $payment->amount_xof,
+            'currency' => 'XOF',
+        ], $extra),
+    ];
+}
+
+/** Envoie un webhook correctement signé à POST /api/v1/webhooks/psp. */
+function postSignedWebhook(TestCase $t, array $body, ?int $timestamp = null, ?string $secret = 'test-webhook-secret'): TestResponse
+{
+    $raw = json_encode($body);
+    $ts = (string) ($timestamp ?? time());
+    $signature = hash_hmac('sha256', $ts.'.'.$raw, (string) $secret);
+
+    return $t->call(
+        'POST',
+        '/api/v1/webhooks/psp',
+        [],
+        [],
+        [],
+        [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_X_SIGNATURE' => $signature,
+            'HTTP_X_TIMESTAMP' => $ts,
+        ],
+        $raw,
+    );
+}
+
+/** Envoie un webhook avec une signature brute arbitraire (tests négatifs). */
+function postRawWebhook(TestCase $t, string $raw, ?string $signature, ?string $timestamp): TestResponse
+{
+    $server = ['CONTENT_TYPE' => 'application/json'];
+    if ($signature !== null) {
+        $server['HTTP_X_SIGNATURE'] = $signature;
+    }
+    if ($timestamp !== null) {
+        $server['HTTP_X_TIMESTAMP'] = $timestamp;
+    }
+
+    return $t->call('POST', '/api/v1/webhooks/psp', [], [], [], $server, $raw);
+}
+
+/**
+ * Fixe un OTP de paiement connu dans le cache (usage unique,
+ * hash bcrypt) — même clé que PaymentOtp, pour tester
+ * `POST /payments/{id}/confirm` sans passer par les logs.
+ */
+function setPaymentOtp(Payment $payment, string $purpose, string $code = '123456'): void
+{
+    Cache::put(
+        "payotp:{$payment->id}:{$purpose}",
+        Hash::make($code),
+        now()->addMinutes(5),
+    );
+}
+
+/** Fait passer un paiement par les webhooks jusqu'à un état cible. */
+function drivePayment(TestCase $t, Payment $payment, string $type): void
+{
+    postSignedWebhook($t, webhookBody($payment->fresh(), $type))->assertOk();
 }
 
 /**

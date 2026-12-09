@@ -105,7 +105,8 @@ Toutes les routes sont sous `/api/v1` et derrière `auth:sanctum`.
 Contrat détaillé : [`docs/api/openapi.yaml`](docs/api/openapi.yaml) ;
 parcours du code : [`docs/conception/guide-j3.md`](docs/conception/guide-j3.md)
 (J3), [`docs/conception/guide-j4.md`](docs/conception/guide-j4.md) (J4)
-et [`docs/conception/guide-j5.md`](docs/conception/guide-j5.md) (J5).
+et [`docs/conception/guide-j5.md`](docs/conception/guide-j5.md) (J5),
+[`docs/conception/guide-j6.md`](docs/conception/guide-j6.md) (J6).
 
 | Méthode | Route | Rôle |
 |---|---|---|
@@ -129,6 +130,15 @@ et [`docs/conception/guide-j5.md`](docs/conception/guide-j5.md) (J5).
 | GET | `/backoffice/alerts` | Alertes du moteur de détection (responsable/admin) — J5 |
 | POST | `/backoffice/alerts/{id}/handle` | Traiter une alerte (en_cours / traitee) — J5 |
 | POST | `/backoffice/users/{id}/restriction` | Confirmer ou lever une restriction (auditée) — J5 |
+| POST | `/payments` | Lancer le paiement d'une mission (`Idempotency-Key`, client) — J6 |
+| GET | `/payments/{id}` | Détail du paiement (participants + responsables) — J6 |
+| POST | `/payments/{id}/otp` | Demander un OTP de confirmation (client / intervenant) — J6 |
+| POST | `/payments/{id}/confirm` | Confirmer la remise / la réception avec OTP — J6 |
+| POST | `/payments/{id}/dispute` | Ouvrir un litige (motif filtré) — J6 |
+| GET | `/payments/{id}/receipt` | Reçu JSON (paiement `cloture` uniquement) — J6 |
+| POST | `/webhooks/psp` | Webhook PSP public signé HMAC-SHA256 — J6 |
+| GET | `/backoffice/disputes` | Litiges en cours (responsable/admin) — J6 |
+| POST | `/backoffice/disputes/{id}/decide` | Trancher : `release` ou `refund` — J6 |
 
 Règles clés : `address_private` n'est visible que par le client auteur
 et, après attribution, par l'intervenant retenu ; une seule offre par
@@ -181,6 +191,32 @@ d'e-mail ni de téléphone.
   `reason`), `POST .../handle` — jamais de texte exposé.
 - **Mesures** : rappel 97,8 % / précision 100 % sur le corpus de 90
   messages (voir `docs/securite/detection-resultats.md`).
+
+### J6 — paiement avec séquestre simulé
+
+- **Machine à états** (`PaymentStateMachine`, 9 états) : `initie →
+  attente_fonds → sequestre → versement_envoye →
+  attente_confirmation → cloture` (+ `litige`, `rembourse`,
+  `echoue`). `cloture` n'est jamais directe : double OTP (client
+  puis intervenant) ou décision responsable. Transition
+  impossible → 409 ; tout changement sous `lockForUpdate`.
+- **Idempotence** : `POST /payments` exige `Idempotency-Key`
+  (422 sinon) ; même clé → 200 et la MÊME réponse sans effet.
+  Montant = prix de l'offre retenue, jamais fourni par le client.
+- **Webhook PSP** : `POST /webhooks/psp` public, signé HMAC-SHA256
+  (corps brut + `X-Timestamp` ±5 min, `hash_equals`), `event_id`
+  unique — rejeu → 200 sans effet ; transition impossible → 200
+  enregistré sans changement.
+- **Litiges** : client depuis `sequestre`, client ou intervenant
+  depuis `attente_confirmation` ; motif passé au ContactGuard ;
+  décision back-office `release`/`refund` (commentaire + audit).
+  Délai `dispute.delay_hours` (72 h) → alerte planifiée.
+- **Journal** : `ledger_entries` en double entrée équilibrée,
+  ajout seul (trigger anti-UPDATE/DELETE).
+- **Simulateur** : `psp-simulator/` sur le réseau `app` sans port
+  publié — scénarios `success`/`failed`/`delayed`/`replay`.
+  En production : acteur de paiement agréé (conserver l'argent de
+  tiers est réglementé).
 
 ## Pile technique
 

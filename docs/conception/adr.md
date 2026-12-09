@@ -6,6 +6,10 @@
 | ADR-002 | Champs spécifiques des demandes en JSONB                   | Accepté |
 | ADR-003 | Chat par l'API, Reverb en diffusion seulement              | Accepté |
 | ADR-004 | Montants en entiers XOF, journal d'écritures en ajout seul | Accepté |
+| ADR-005 | Fichiers de preuve privés servis par l'API (ré-encodage GD, droits par objet) | Accepté |
+| ADR-006 | Code de remise : généré par le client, haché, à usage unique | Accepté |
+| ADR-007 | Moteur de détection de contacts par règles, côté serveur, sans original conservé | Accepté |
+| ADR-008 | Paiement : double entrée équilibrée et idempotence par clé | Accepté |
 
 ---
 
@@ -149,3 +153,26 @@
 - Chaque texte libre inspecté ajoute une requête de contexte (chat) et une écriture `detections` quand il y a détection : coût accepté, index `(user_id, created_at)` posé pour la récidive.
 - La restriction automatique est une décision « à confirmer » : le délai (`restricted_until` = fenêtre de jours) et le fait qu'un humain doive lever ou confirmer sont les garde-fous.
 - Le chat est ouvert à l'écriture dans les états `attribuee` à `livree`, en lecture seule après `confirmee`/`annulee` : la preuve de remise et la confirmation clôturent l'échange — « à confirmer » avec le front.
+
+---
+
+## ADR-008 · Paiement : journal en double entrée et idempotence par clé
+
+**Contexte.** Le paiement avec séquestre simulé (J6) déplace des montants XOF entre trois comptes (client, séquestre, intervenant) et doit résister aux doubles clics, aux rejeux réseau et aux webhooks du PSP renvoyés en double. Le journal `ledger_entries` est en ajout seul (trigger PostgreSQL anti UPDATE/DELETE, ADR-004) : il doit rester cohérent même en cas d'erreur.
+
+**Décision.**
+
+- **Double entrée toujours équilibrée.** Chaque mouvement est écrit en DEUX lignes par `Ledger::record()` dans la même transaction que le changement de statut : `funds_received` (débit client / crédit séquestre), `payout` (débit séquestre / crédit intervenant), `refund` (débit séquestre / crédit client). Un paiement `cloture` ou `rembourse` a donc Σ débits = Σ crédits — vérifié par test sur chaque issue.
+- **Idempotence à deux niveaux.** `payments.idempotency_key` UNIQUE : un double envoi (même clé) renvoie le MÊME paiement en 200 sans aucun effet, y compris en course (la contrainte rattrape, la réponse est relue). Côté PSP, `webhook_events.event_id` UNIQUE : un événement déjà traité est acquitté 200 sans effet — la détection se fait par un savepoint (transaction imbriquée) pour ne pas avorter la transaction PostgreSQL englobante.
+- **Clôture jamais directe.** `cloture` n'est atteignable que par la double confirmation OTP (`attente_confirmation → cloture`, intervenant) ou par la décision d'un responsable sur litige (`litige → cloture`, `release`). La machine à états `PaymentStateMachine` est le seul endroit qui l'autorise.
+
+**Alternatives écartées.**
+
+- _Une seule ligne par mouvement (solde courant)_ : plus simple mais ne permet pas de vérifier l'équilibre ni de reconstituer l'historique — contraire à la finalité probatoire du journal.
+- _Idempotence par réconciliation des montants_ : fragile (deux paiements du même montant seraient confondus) ; la clé explicite est la norme.
+
+**Conséquences.**
+
+- Le webhook PSP est public mais signé HMAC-SHA256 sur `timestamp.corps_brut` avec tolérance ±5 min et comparaison en temps constant ; un événement valide pour une transition impossible est enregistré (`processed_at`) sans changement de statut — à confirmer si le PSP doit être notifié d'un rejet métier.
+- L'OTP de paiement est par paiement et par finalité (`release` client / `receipt` intervenant), haché dans le cache avec `otp.ttl_minutes`, à usage unique — distinct de l'OTP de connexion par utilisateur.
+- En production, le séquestre réel exige un acteur de paiement agréé (activité réglementée) : le simulateur `psp-simulator/` ne couvre que le développement.

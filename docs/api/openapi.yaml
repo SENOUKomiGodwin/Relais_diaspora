@@ -567,12 +567,18 @@ paths:
   /payments:
     post:
       tags: [Payments]
-      summary: Lancer le paiement d'une mission
+      summary: Lancer le paiement d'une mission (client, Idempotency-Key obligatoire)
+      description: >-
+        Montant = prix de l'offre retenue, fixé côté serveur (le corps
+        ne contient JAMAIS de montant). Un seul paiement actif par
+        mission ; la même Idempotency-Key renvoie le même paiement
+        (200) sans nouvel effet. Mission payable tant qu'elle n'est
+        ni `annulee` ni `confirmee`.
       parameters:
         - name: Idempotency-Key
           in: header
           required: true
-          schema: { type: string }
+          schema: { type: string, maxLength: 100 }
       requestBody:
         required: true
         content:
@@ -584,52 +590,220 @@ paths:
                 mission_id: { type: string, format: uuid }
       responses:
         '201':
-          description: Paiement initié
+          description: Paiement créé (attente_fonds)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Payment' }
-        '200': { description: Rejeu idempotent, même résultat }
+        '200':
+          description: Rejeu idempotent — même paiement, même réponse
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Paiement déjà actif ou clé utilisée par un autre compte }
+        '422': { description: Idempotency-Key manquante ou mission_id invalide }
+  /payments/{id}:
+    get:
+      tags: [Payments]
+      summary: Détail du paiement (participants de la mission + back-office)
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: Paiement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /payments/{id}/otp:
+    post:
+      tags: [Payments]
+      summary: Demander l'OTP de confirmation (client en sequestre, intervenant en attente_confirmation)
+      description: >-
+        OTP simulé à 6 chiffres, haché, expirant (`otp.ttl_minutes`),
+        à usage unique, jamais renvoyé par l'API (logs en local).
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '202': { description: OTP émis }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Le paiement n'attend aucune confirmation }
   /payments/{id}/confirm:
     post:
       tags: [Payments]
-      summary: Confirmer (client = remise validée, intervenant = réception)
+      summary: Confirmer par OTP (client = remise validée, intervenant = réception)
+      description: >-
+        `sequestre → versement_envoye` par le client (mission `livree`
+        exigée) ; `attente_confirmation → cloture` par l'intervenant,
+        qui solde le paiement et confirme la mission. `cloture` n'est
+        JAMAIS atteinte autrement.
       parameters: [ { $ref: '#/components/parameters/Id' } ]
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                otp: { type: string }
-      responses:
-        '200':
-          description: Nouvel état du paiement
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Payment' }
-        '409': { description: Transition interdite }
-  /webhooks/psp:
-    post:
-      tags: [Payments]
-      security: []
-      summary: Notification signée du simulateur de prestataire
-      parameters:
-        - { name: X-Signature, in: header, required: true, schema: { type: string }, description: HMAC SHA-256 du corps }
-        - { name: X-Timestamp, in: header, required: true, schema: { type: integer } }
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              required: [event_id, payment_id, type]
+              required: [otp]
               properties:
-                event_id: { type: string }
-                payment_id: { type: string, format: uuid }
-                type: { type: string, enum: [funds_received, payout_sent, failed] }
+                otp: { type: string, pattern: '^[0-9]{6}$' }
       responses:
-        '200': { description: Traité ou déjà traité (idempotent) }
+        '200':
+          description: Nouvel état du paiement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payment' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Transition interdite ou mauvais état }
+        '422': { description: OTP invalide ou expiré }
+        '429': { description: Trop de tentatives }
+  /payments/{id}/dispute:
+    post:
+      tags: [Payments]
+      summary: Ouvrir un litige (client depuis sequestre ; client ou intervenant depuis attente_confirmation)
+      description: >-
+        Le motif passe par le moteur de détection de contacts :
+        masqué si besoin, bloquant → 422, journalisé sans
+        conservation de l'original (`detections.source_type=dispute`).
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, maxLength: 2000 }
+      responses:
+        '201':
+          description: Litige ouvert
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dispute' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Litige déjà existant ou état non contestable }
+        '422': { description: Motif bloquant par la détection }
+  /payments/{id}/receipt:
+    get:
+      tags: [Payments]
+      summary: Reçu JSON du paiement (clôturé uniquement)
+      description: >-
+        Reçu JSON plutôt que PDF : référence, montant XOF, dates,
+        parties via PublicUserResource. 409 avant `cloture`.
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      responses:
+        '200':
+          description: Reçu
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PaymentReceipt' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Paiement pas encore clôturé }
+  /webhooks/psp:
+    post:
+      tags: [Payments]
+      security: []
+      summary: Notification signée du simulateur de prestataire
+      description: >-
+        Endpoint public. `X-Signature` = HMAC-SHA256 de
+        `X-Timestamp + "." + corps_brut` avec PSP_WEBHOOK_SECRET,
+        comparé en temps constant ; `X-Timestamp` toléré à ±5 min.
+        Signature/horodatage invalide → 401 sans rien modifier.
+        `event_id` unique : un événement déjà traité répond 200 sans
+        effet (rejeu). Un événement valide pour une transition
+        impossible est enregistré (`processed_at`) sans changement
+        de statut.
+      parameters:
+        - { name: X-Signature, in: header, required: true, schema: { type: string }, description: HMAC-SHA256 hex de "timestamp.corps_brut" }
+        - { name: X-Timestamp, in: header, required: true, schema: { type: integer }, description: Unix time, ±5 min }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, type, payload]
+              properties:
+                event_id: { type: string, maxLength: 100 }
+                type: { type: string, enum: [funds_received, payout_sent, failed] }
+                payload:
+                  type: object
+                  required: [payment_id]
+                  properties:
+                    payment_id: { type: string, format: uuid }
+                    psp_reference: { type: string }
+                    amount_xof: { type: integer }
+                    currency: { type: string, example: XOF }
+            example:
+              event_id: evt-9f8e7d6c
+              type: funds_received
+              payload:
+                payment_id: 3fa85f64-5717-4562-b3fc-2c963f66afa6
+                psp_reference: psp-abc123
+                amount_xof: 10000
+                currency: XOF
+      responses:
+        '200':
+          description: Traité ou déjà traité (idempotent)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      received: { type: boolean }
+                      duplicate: { type: boolean }
         '401': { description: Signature ou horodatage invalide }
+        '422': { description: Corps webhook malformé }
+        '429': { description: Limite de débit par IP }
+  /backoffice/disputes:
+    get:
+      tags: [Backoffice]
+      summary: Liste paginée des litiges (responsable/admin)
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [ouvert, tranche] } }
+      responses:
+        '200':
+          description: Litiges
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Dispute' }
+  /backoffice/disputes/{id}/decide:
+    post:
+      tags: [Backoffice]
+      summary: Trancher un litige (release = verser, refund = rembourser)
+      description: >-
+        Commentaire obligatoire, tracé dans `disputes` et
+        `audit_logs`. `release` → paiement `cloture` (+ journal
+        payout, mission `confirmee`) ; `refund` → `rembourse`
+        (+ journal refund). 409 si déjà tranché.
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, comment]
+              properties:
+                decision: { type: string, enum: [release, refund] }
+                comment: { type: string, maxLength: 2000 }
+      responses:
+        '200':
+          description: Litige tranché
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dispute' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { description: Litige déjà tranché }
+        '422': { description: decision ou comment invalide }
   /backoffice/providers/{id}/validate:
     post:
       tags: [Backoffice]
@@ -1113,7 +1287,62 @@ components:
       type: object
       properties:
         id: { type: string, format: uuid }
-        amount_xof: { type: integer }
+        mission_id: { type: string, format: uuid }
+        amount_xof:
+          type: integer
+          description: Prix de l'offre retenue, fixé côté serveur (XOF)
+        currency: { type: string, example: XOF }
         status:
           type: string
           enum: [initie, attente_fonds, sequestre, versement_envoye, attente_confirmation, cloture, litige, rembourse, echoue]
+        payer: { $ref: '#/components/schemas/PublicUser' }
+        client_confirmed_at: { type: string, format: date-time, nullable: true }
+        provider_confirmed_at: { type: string, format: date-time, nullable: true }
+        confirmation_deadline_at: { type: string, format: date-time, nullable: true }
+        dispute:
+          type: object
+          nullable: true
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [ouvert, tranche] }
+            decision: { type: string, enum: [release, refund], nullable: true }
+        created_at: { type: string, format: date-time }
+    PaymentReceipt:
+      type: object
+      description: Reçu JSON d'un paiement clôturé (plutôt que PDF)
+      properties:
+        reference: { type: string, description: Référence PSP du versement (ou du paiement) }
+        payment_id: { type: string, format: uuid }
+        mission_id: { type: string, format: uuid }
+        amount_xof: { type: integer }
+        currency: { type: string, example: XOF }
+        status: { type: string, example: cloture }
+        payer: { $ref: '#/components/schemas/PublicUser' }
+        provider: { $ref: '#/components/schemas/PublicUser' }
+        client_confirmed_at: { type: string, format: date-time, nullable: true }
+        provider_confirmed_at: { type: string, format: date-time, nullable: true }
+        issued_at: { type: string, format: date-time }
+    Dispute:
+      type: object
+      properties:
+        id: { type: string, format: uuid }
+        payment_id: { type: string, format: uuid }
+        reason:
+          type: string
+          description: Motif masqué par le moteur de détection (original jamais conservé)
+        status: { type: string, enum: [ouvert, tranche] }
+        decision: { type: string, enum: [release, refund], nullable: true }
+        comment: { type: string, nullable: true, description: Justification obligatoire du responsable }
+        opened_by: { $ref: '#/components/schemas/PublicUser' }
+        decided_by: { $ref: '#/components/schemas/PublicUser' }
+        decided_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+        payment:
+          type: object
+          description: Résumé du paiement (liste back-office)
+          properties:
+            id: { type: string, format: uuid }
+            mission_id: { type: string, format: uuid }
+            amount_xof: { type: integer }
+            status: { type: string }
+            payer: { $ref: '#/components/schemas/PublicUser' }
