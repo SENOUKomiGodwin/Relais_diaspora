@@ -35,6 +35,10 @@
         <server name="MAIL_MAILER" value="array" force="true"/>
         <server name="QUEUE_CONNECTION" value="sync" force="true"/>
         <server name="SESSION_DRIVER" value="array" force="true"/>
+        <!-- Secret de test pour la signature HMAC des webhooks PSP (J6).
+             PSP_SIMULATOR_URL reste vide : les tests injectent les
+             webhooks directement, sans appel HTTP sortant. -->
+        <server name="PSP_WEBHOOK_SECRET" value="test-webhook-secret" force="true"/>
         <server name="PULSE_ENABLED" value="false" force="true"/>
         <server name="TELESCOPE_ENABLED" value="false" force="true"/>
         <server name="NIGHTWATCH_ENABLED" value="false" force="true"/>
