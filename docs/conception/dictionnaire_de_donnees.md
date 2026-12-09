@@ -188,7 +188,7 @@ Journal des décisions du moteur de détection.
 |---|---|---|---|
 | id | uuid | PK | |
 | user_id | uuid | FK users, NOT NULL | Auteur du texte |
-| source_type | varchar(20) | NOT NULL, CHECK | message, request, offer, profile, comment, step_note, alert_resolution |
+| source_type | varchar(20) | NOT NULL, CHECK | message, request, offer, profile, comment, step_note, alert_resolution, dispute |
 | source_id | uuid | NULL | Objet concerné |
 | score | smallint | NOT NULL, CHECK 0 à 100 | Score calculé |
 | decision | varchar(10) | NOT NULL, CHECK | pass, mask, block |
@@ -204,7 +204,8 @@ Index : `(user_id, created_at)` pour compter les récidives sur 7 jours.
 | id | uuid | PK | |
 | detection_id | uuid | FK detections, NULL | |
 | user_id | uuid | FK users, NOT NULL | Utilisateur concerné |
-| reason | varchar(30) | NOT NULL, CHECK | contact, manager_contact, circumvention, recidive |
+| payment_id | uuid | FK payments, NULL | J6 : alerte de retard de confirmation d'un paiement |
+| reason | varchar(30) | NOT NULL, CHECK | contact, manager_contact, circumvention, recidive, litige |
 | status | varchar(20) | NOT NULL, défaut `ouverte` | ouverte, en_cours, traitee |
 | handled_by | uuid | FK users, NULL | Responsable |
 | handled_at | timestamptz | NULL | |
