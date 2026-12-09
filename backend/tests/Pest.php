@@ -202,6 +202,14 @@ function sizedImageUpload(int $width, int $height): UploadedFile
 
 /**
  * Corps JSON valide pour `POST /requests/{id}/offers`. */
+/** Marque la politique chat comme acceptée (sans passer par la route). */
+function acceptChatPolicy(User $user): User
+{
+    $user->forceFill(['chat_policy_accepted_at' => now()])->save();
+
+    return $user;
+}
+
 function offerPayload(int $price = 10000, int $delay = 24): array
 {
     return ['price_xof' => $price, 'delay_hours' => $delay, 'message' => 'Je peux m\'en charger.'];
