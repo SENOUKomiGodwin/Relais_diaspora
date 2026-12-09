@@ -18,11 +18,15 @@ class StoreRequestController extends Controller
     {
         $this->authorize('create', ServiceRequest::class);
 
-        $model = $this->publish->handle($request->user(), $request->validated());
+        $warnings = [];
+        $model = $this->publish->handle($request->user(), $request->validated(), $warnings);
         $model->load(['client', 'items', 'mission']);
 
-        return (new RequestResource($model))
-            ->response()
-            ->setStatusCode(201);
+        $response = (new RequestResource($model))->response()->setStatusCode(201);
+        if ($warnings !== []) {
+            $response->setData(array_merge($response->getData(true), ['warnings' => $warnings]));
+        }
+
+        return $response;
     }
 }

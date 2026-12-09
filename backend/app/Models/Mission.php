@@ -35,6 +35,7 @@ use Illuminate\Support\Carbon;
  * @property-read User $client
  * @property-read User $provider
  * @property-read Collection<int, MissionStep> $steps
+ * @property-read Collection<int, Message> $messages
  */
 #[Fillable([
     'request_id',
@@ -86,6 +87,13 @@ class Mission extends Model
     public function steps(): HasMany
     {
         return $this->hasMany(MissionStep::class, 'mission_id');
+    }
+
+    /** Messages du chat de mission (table en ajout seul). */
+    /** @return HasMany<Message, $this> */
+    public function messages(): HasMany
+    {
+        return $this->hasMany(Message::class, 'mission_id');
     }
 
     /** Vrai si `$user` est l'un des deux participants de la mission. */

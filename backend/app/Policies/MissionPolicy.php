@@ -44,4 +44,16 @@ class MissionPolicy
     {
         return $user->id === $mission->client_id;
     }
+
+    /** Lire le chat : les deux participants de la mission. */
+    public function viewMessages(User $user, Mission $mission): bool
+    {
+        return $mission->isParticipant($user);
+    }
+
+    /** Envoyer un message : les deux participants de la mission. */
+    public function sendMessage(User $user, Mission $mission): bool
+    {
+        return $mission->isParticipant($user);
+    }
 }
