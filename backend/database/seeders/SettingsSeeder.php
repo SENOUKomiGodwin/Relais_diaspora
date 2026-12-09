@@ -22,6 +22,14 @@ class SettingsSeeder extends Seeder
                 'value' => 7,
                 'description' => 'Fenêtre de comptage des récidives',
             ],
+            'detection.context_messages' => [
+                'value' => 5,
+                'description' => 'Messages de contexte pour le numéro découpé',
+            ],
+            'detection.context_window_minutes' => [
+                'value' => 10,
+                'description' => 'Fenêtre de temps des messages de contexte',
+            ],
             'dispute.delay_hours' => [
                 'value' => 72,
                 'description' => 'Délai avant litige pour non-réception',

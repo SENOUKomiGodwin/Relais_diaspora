@@ -69,5 +69,12 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('delivery-code', function (Request $request) {
             return Limit::perMinute(10)->by('delivery-code|'.$request->user()?->id);
         });
+
+        // Messages du chat de mission : 30 par minute et par
+        // utilisateur (spec J5) — un échange rapide reste possible,
+        // pas de spam ni de balayage pour glisser des coordonnées.
+        RateLimiter::for('messages', function (Request $request) {
+            return Limit::perMinute(30)->by('messages|'.$request->user()?->id);
+        });
     }
 }
