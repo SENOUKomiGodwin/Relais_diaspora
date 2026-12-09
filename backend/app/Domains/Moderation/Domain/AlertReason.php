@@ -16,4 +16,7 @@ enum AlertReason: string
 
     /** Récidive : seuil de détections atteint sur la fenêtre. */
     case Recidive = 'recidive';
+
+    /** J6 — paiement en attente de confirmation au-delà du délai. */
+    case Litige = 'litige';
 }

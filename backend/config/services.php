@@ -35,4 +35,22 @@ return [
         ],
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Simulateur de prestataire de paiement (J6)
+    |--------------------------------------------------------------------------
+    |
+    | `simulator_url` : URL interne du conteneur psp-simulator (réseau
+    | `app`, aucun port publié). Vide = aucun appel sortant (tests,
+    | environnements sans simulateur).
+    | `webhook_secret` : secret HMAC partagé pour signer/vérifier les
+    | webhooks (`X-Signature` = HMAC-SHA256 du corps brut).
+    |
+    */
+
+    'psp' => [
+        'simulator_url' => env('PSP_SIMULATOR_URL'),
+        'webhook_secret' => env('PSP_WEBHOOK_SECRET'),
+    ],
+
 ];

@@ -18,6 +18,7 @@ use Illuminate\Support\Carbon;
  * @property string $id
  * @property string|null $detection_id
  * @property string $user_id
+ * @property string|null $payment_id
  * @property AlertReason $reason
  * @property AlertStatus $status
  * @property string|null $handled_by
@@ -31,6 +32,7 @@ use Illuminate\Support\Carbon;
 #[Fillable([
     'detection_id',
     'user_id',
+    'payment_id',
     'reason',
     'status',
     'handled_by',
@@ -55,6 +57,13 @@ class Alert extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    /** Paiement concerné (J6 : alerte de retard de confirmation). */
+    /** @return BelongsTo<Payment, $this> */
+    public function payment(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class, 'payment_id');
     }
 
     /** Responsable/admin ayant pris l'alerte en charge. */
