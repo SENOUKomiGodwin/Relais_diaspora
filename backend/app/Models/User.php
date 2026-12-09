@@ -26,6 +26,8 @@ use Laravel\Sanctum\HasApiTokens;
  * @property UserStatus $status
  * @property Carbon|null $otp_expires_at
  * @property Carbon|null $consent_at
+ * @property Carbon|null $chat_policy_accepted_at
+ * @property Carbon|null $restricted_until
  * @property-read ProviderProfile|null $providerProfile
  */
 #[Fillable([
@@ -38,6 +40,7 @@ use Laravel\Sanctum\HasApiTokens;
     'otp_hash',
     'otp_expires_at',
     'consent_at',
+    'chat_policy_accepted_at',
     'restricted_until',
 ])]
 #[Hidden(['password', 'otp_hash', 'remember_token'])]
@@ -67,6 +70,25 @@ class User extends Authenticatable
             && $this->providerProfile?->validation_status === ProviderValidationStatus::Valide;
     }
 
+    /** Vrai si l'utilisateur a accepté la politique anti-contournement du chat. */
+    public function hasAcceptedChatPolicy(): bool
+    {
+        return $this->chat_policy_accepted_at !== null;
+    }
+
+    /**
+     * Vrai si le compte est sous restriction ACTIVE : statut
+     * `restreint` ET (`restricted_until` nul ou dans le futur).
+     * Passé ce délai, les écritures de texte libre sont de nouveau
+     * autorisées même si le statut n'a pas encore été levé par le
+     * back-office (la relève reste tracée dans audit_logs).
+     */
+    public function isRestricted(): bool
+    {
+        return $this->status === UserStatus::Restreint
+            && ($this->restricted_until === null || $this->restricted_until->isFuture());
+    }
+
     protected function casts(): array
     {
         return [
@@ -75,6 +97,7 @@ class User extends Authenticatable
             'status' => UserStatus::class,
             'otp_expires_at' => 'datetime',
             'consent_at' => 'datetime',
+            'chat_policy_accepted_at' => 'datetime',
             'restricted_until' => 'datetime',
         ];
     }
