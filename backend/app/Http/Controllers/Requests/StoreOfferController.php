@@ -21,11 +21,15 @@ class StoreOfferController extends Controller
 
         $this->authorize('create', [Offer::class, $model]);
 
-        $offer = $this->submit->handle($model, $request->user(), $request->validated());
+        $warnings = [];
+        $offer = $this->submit->handle($model, $request->user(), $request->validated(), $warnings);
         $offer->load('provider');
 
-        return (new OfferResource($offer))
-            ->response()
-            ->setStatusCode(201);
+        $response = (new OfferResource($offer))->response()->setStatusCode(201);
+        if ($warnings !== []) {
+            $response->setData(array_merge($response->getData(true), ['warnings' => $warnings]));
+        }
+
+        return $response;
     }
 }

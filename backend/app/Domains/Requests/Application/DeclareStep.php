@@ -2,6 +2,7 @@
 
 namespace App\Domains\Requests\Application;
 
+use App\Domains\Moderation\Application\ContactGuard;
 use App\Domains\Requests\Application\Events\MissionStatusChanged;
 use App\Domains\Requests\Domain\MissionStateMachine;
 use App\Domains\Requests\Domain\MissionStatus;
@@ -23,17 +24,42 @@ use Illuminate\Validation\ValidationException;
  * privé et l'étape + le changement de statut sont écrits ensemble
  * — jamais l'un sans l'autre. L'événement temps réel n'est diffusé
  * qu'après le commit.
+ *
+ * J5 : `note` passe par ContactGuard (masquage + journalisation,
+ * block → 422) AVANT la transaction : une note bloquante rejette
+ * l'étape entière.
  */
 class DeclareStep
 {
-    public function __construct(private readonly StoreProofFile $proofs) {}
+    public function __construct(
+        private readonly StoreProofFile $proofs,
+        private readonly ContactGuard $guard,
+    ) {}
 
     /**
      * @param  list<UploadedFile>  $uploads
+     * @param  array<int, string>|null  $warnings  rempli par
+     *                                             référence quand la note a été masquée.
      */
-    public function handle(Mission $mission, User $provider, MissionStatus $target, ?string $note, array $uploads): MissionStep
+    public function handle(Mission $mission, User $provider, MissionStatus $target, ?string $note, array $uploads, ?array &$warnings = null): MissionStep
     {
-        $step = DB::transaction(function () use ($mission, $provider, $target, $note, $uploads) {
+        // J5 : la note libre est inspectée avant toute écriture.
+        $maskedNote = $note;
+        if ($note !== null && trim($note) !== '') {
+            $guarded = $this->guard->inspect($provider, $note, 'step_note');
+            if ($guarded->blocked) {
+                $this->guard->flush($provider);
+                throw ValidationException::withMessages([
+                    'note' => 'Cette note contient des coordonnées interdites.',
+                ]);
+            }
+            $maskedNote = $guarded->text;
+            if ($guarded->wasMasked && $warnings !== null) {
+                $warnings[] = 'note : '.implode(', ', $guarded->labels).' masqué(s)';
+            }
+        }
+
+        $step = DB::transaction(function () use ($mission, $provider, $target, $maskedNote, $uploads) {
             $locked = Mission::whereKey($mission->id)->lockForUpdate()->firstOrFail();
 
             if (! MissionStateMachine::allowsStep($locked->status, $target)) {
@@ -57,7 +83,7 @@ class DeclareStep
             $step = $locked->steps()->create([
                 'status' => $target->value,
                 'actor_id' => $provider->id,
-                'note' => $note,
+                'note' => $maskedNote,
                 // Première preuve aussi dans la colonne historique
                 // `proof_file_id` du dictionnaire de données.
                 'proof_file_id' => $files[0]->id ?? null,
@@ -73,6 +99,9 @@ class DeclareStep
 
             return $step->load(['actor', 'files']);
         });
+
+        // Rattache les détections à l'étape créée.
+        $this->guard->flush($provider, $step->id);
 
         // Après le commit : la file Redis ne peut pas annoncer un
         // statut qui serait ensuite annulé par un rollback.

@@ -3,13 +3,19 @@
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\LogoutController;
 use App\Http\Controllers\Auth\RegisterController;
+use App\Http\Controllers\Backoffice\HandleAlertController;
+use App\Http\Controllers\Backoffice\IndexAlertsController;
+use App\Http\Controllers\Backoffice\SetUserRestrictionController;
 use App\Http\Controllers\Backoffice\ValidateProviderController;
 use App\Http\Controllers\Files\ShowFileController;
 use App\Http\Controllers\HealthController;
+use App\Http\Controllers\Me\AcceptChatPolicyController;
 use App\Http\Controllers\Missions\CancelMissionController;
 use App\Http\Controllers\Missions\GenerateDeliveryCodeController;
+use App\Http\Controllers\Missions\IndexMessagesController;
 use App\Http\Controllers\Missions\IndexMissionsController;
 use App\Http\Controllers\Missions\ShowMissionController;
+use App\Http\Controllers\Missions\StoreMessageController;
 use App\Http\Controllers\Missions\StoreStepController;
 use App\Http\Controllers\Missions\ValidateDeliveryCodeController;
 use App\Http\Controllers\Requests\AcceptOfferController;
@@ -39,6 +45,21 @@ Route::prefix('v1')->group(function () {
         Route::post('/backoffice/providers/{id}/validate', ValidateProviderController::class)
             ->middleware('role:responsable,admin')
             ->whereUuid('id');
+
+        // J5 — back-office des alertes du moteur de détection et
+        // restrictions utilisateurs (responsable/admin uniquement).
+        Route::get('/backoffice/alerts', IndexAlertsController::class)
+            ->middleware('role:responsable,admin');
+        Route::post('/backoffice/alerts/{id}/handle', HandleAlertController::class)
+            ->middleware('role:responsable,admin')
+            ->whereUuid('id');
+        Route::post('/backoffice/users/{id}/restriction', SetUserRestrictionController::class)
+            ->middleware('role:responsable,admin')
+            ->whereUuid('id');
+
+        // J5 — politique chat (acceptation obligatoire avant le
+        // premier message) et chat de mission.
+        Route::post('/me/chat-policy/accept', AcceptChatPolicyController::class);
 
         // J3 — moteur de demandes, offres et attribution.
         // whereUuid : un identifiant non-UUID est une 404, pas une 500.
@@ -70,6 +91,15 @@ Route::prefix('v1')->group(function () {
             ->whereUuid('id');
         Route::post('/missions/{id}/cancel', CancelMissionController::class)
             ->whereUuid('id');
+
+        // J5 — chat de mission : historique chronologique paginé et
+        // envoi (30/min, participants uniquement, politique acceptée).
+        Route::get('/missions/{id}/messages', IndexMessagesController::class)
+            ->whereUuid('id');
+        Route::post('/missions/{id}/messages', StoreMessageController::class)
+            ->middleware('throttle:messages')
+            ->whereUuid('id');
+
         Route::get('/files/{id}', ShowFileController::class)->whereUuid('id');
     });
 });

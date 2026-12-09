@@ -88,7 +88,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 docker compose exec postgres psql -U relais -d relais -c "CREATE DATABASE relais_test;"
 
 # 3. Tests et qualité dans le conteneur api
-docker compose exec api vendor/bin/pest              # Pest, 184 tests
+docker compose exec api vendor/bin/pest              # Pest, 230 tests
 docker compose exec api vendor/bin/pint --test        # style Laravel
 docker compose exec api vendor/bin/phpstan analyse --memory-limit=1G  # Larastan niveau 5
 ```
@@ -104,7 +104,8 @@ construction de l'image et analyse Trivy sur chaque pull request.
 Toutes les routes sont sous `/api/v1` et derrière `auth:sanctum`.
 Contrat détaillé : [`docs/api/openapi.yaml`](docs/api/openapi.yaml) ;
 parcours du code : [`docs/conception/guide-j3.md`](docs/conception/guide-j3.md)
-(J3) et [`docs/conception/guide-j4.md`](docs/conception/guide-j4.md) (J4).
+(J3), [`docs/conception/guide-j4.md`](docs/conception/guide-j4.md) (J4)
+et [`docs/conception/guide-j5.md`](docs/conception/guide-j5.md) (J5).
 
 | Méthode | Route | Rôle |
 |---|---|---|
@@ -122,6 +123,12 @@ parcours du code : [`docs/conception/guide-j3.md`](docs/conception/guide-j3.md)
 | POST | `/missions/{id}/delivery-code/validate` | Valider la remise par code (intervenant) — J4 |
 | POST | `/missions/{id}/cancel` | Annuler une mission `attribuee` (client) — J4 |
 | GET | `/files/{id}` | Télécharger une preuve (2 participants uniquement) — J4 |
+| GET | `/missions/{id}/messages` | Historique du chat, paginé chronologique (2 participants) — J5 |
+| POST | `/missions/{id}/messages` | Envoyer un message (30/min, texte masqué par le moteur) — J5 |
+| POST | `/me/chat-policy/accept` | Accepter la politique chat (avant le 1er message) — J5 |
+| GET | `/backoffice/alerts` | Alertes du moteur de détection (responsable/admin) — J5 |
+| POST | `/backoffice/alerts/{id}/handle` | Traiter une alerte (en_cours / traitee) — J5 |
+| POST | `/backoffice/users/{id}/restriction` | Confirmer ou lever une restriction (auditée) — J5 |
 
 Règles clés : `address_private` n'est visible que par le client auteur
 et, après attribution, par l'intervenant retenu ; une seule offre par
@@ -145,6 +152,35 @@ d'e-mail ni de téléphone.
   privé `mission.{id}` après chaque transition ; authentification du
   canal sous `/api/v1/broadcasting/auth` (Sanctum, Bearer). Procédure
   d'abonnement : `guide-j4.md`.
+
+### J5 — chat de mission et détection de contacts
+
+- **Chat** : `GET`/`POST /missions/{id}/messages` pour les deux
+  participants, ouvert dans les états `attribuee` → `livree`,
+  lecture seule après `confirmee`/`annulee` (409 à l'envoi). 30/min
+  par utilisateur. `MessageSent` est diffusé sur le canal privé
+  `mission.{id}` après commit ; l'historique est paginé
+  chronologiquement.
+- **Politique chat** : `POST /me/chat-policy/accept` obligatoire avant
+  le premier message — sinon 428.
+- **Moteur de détection** (`ContactDetector`/`ContactGuard`, règles
+  PHP sans service externe) : normalisation (NFKC, sans accents,
+  homoglyphes, nombres en lettres FR/EN), 6 familles de règles
+  (téléphone, e-mail, URL, réseaux, contact du responsable,
+  contournement), score, décision `pass`/`mask`/`block`. **Le texte
+  original n'est jamais stocké** : seuls les règles et le score vont
+  dans `detections`. Branché sur tous les textes libres (messages,
+  demandes, offres, notes d'étape, résolution d'alerte, motif de
+  restriction) avec `warnings` dans les réponses.
+- **Récidive** : ≥ `detection.max_hits` (3) détections sur
+  `detection.window_days` (7 j) → restriction temporaire
+  (`status = restreint`) + alerte `recidive`. Un responsable lève ou
+  confirme via `/backoffice/users/{id}/restriction` (tracé dans
+  `audit_logs`).
+- **Back-office** : `GET /backoffice/alerts` (filtres `status`,
+  `reason`), `POST .../handle` — jamais de texte exposé.
+- **Mesures** : rappel 97,8 % / précision 100 % sur le corpus de 90
+  messages (voir `docs/securite/detection-resultats.md`).
 
 ## Pile technique
 
@@ -183,6 +219,7 @@ relais-diaspora/
 - Dictionnaire de données : [`docs/conception/dictionnaire_de_donnees.md`](docs/conception/dictionnaire_de_donnees.md)
 - Modèles et diagrammes (MCD, MLD, états) : [`docs/conception/relais_diaspora_j1.drawio`](docs/conception/relais_diaspora_j1.drawio)
 - Corpus de détection de contacts : [`docs/securite/corpus_detection.xlsx`](docs/securite/corpus_detection.xlsx)
+- Résultats du moteur de détection : [`docs/securite/detection-resultats.md`](docs/securite/detection-resultats.md)
 
 ## Règles de travail
 

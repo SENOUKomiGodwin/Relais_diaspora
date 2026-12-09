@@ -29,6 +29,7 @@ Comptes de tous les rôles.
 | otp_hash | varchar(255) | NULL | Hash du code OTP en cours |
 | otp_expires_at | timestamptz | NULL | Expiration de l'OTP |
 | consent_at | timestamptz | NOT NULL | Date du consentement (loi 2019-014) |
+| chat_policy_accepted_at | timestamptz | NULL | Acceptation de la politique anti-contournement du chat (J5) ; NULL = 428 à l'envoi d'un message |
 | restricted_until | timestamptz | NULL | Fin de restriction après récidive |
 | created_at, updated_at | timestamptz | NOT NULL | |
 
@@ -187,7 +188,7 @@ Journal des décisions du moteur de détection.
 |---|---|---|---|
 | id | uuid | PK | |
 | user_id | uuid | FK users, NOT NULL | Auteur du texte |
-| source_type | varchar(20) | NOT NULL, CHECK | message, request, offer, profile, comment, step_note |
+| source_type | varchar(20) | NOT NULL, CHECK | message, request, offer, profile, comment, step_note, alert_resolution |
 | source_id | uuid | NULL | Objet concerné |
 | score | smallint | NOT NULL, CHECK 0 à 100 | Score calculé |
 | decision | varchar(10) | NOT NULL, CHECK | pass, mask, block |

@@ -27,10 +27,14 @@ class StoreStepController extends Controller
 
         ['status' => $status, 'note' => $note, 'proofs' => $proofs] = $request->payload();
 
-        $step = $this->declare->handle($mission, $request->user(), $status, $note, $proofs);
+        $warnings = [];
+        $step = $this->declare->handle($mission, $request->user(), $status, $note, $proofs, $warnings);
 
-        return (new MissionStepResource($step))
-            ->response()
-            ->setStatusCode(201);
+        $response = (new MissionStepResource($step))->response()->setStatusCode(201);
+        if ($warnings !== []) {
+            $response->setData(array_merge($response->getData(true), ['warnings' => $warnings]));
+        }
+
+        return $response;
     }
 }

@@ -136,7 +136,11 @@ paths:
         '422': { $ref: '#/components/responses/ValidationError' }
     post:
       tags: [Requests]
-      summary: Publier une demande (client) — 4 types, un schéma chacun
+      summary: >-
+        Publier une demande (client) — 4 types, un schéma chacun.
+        Tous les textes libres sont filtrés par le moteur de
+        détection (J5) : coordonnées masquées + `warnings`,
+        coordonnées manifestes → 422, utilisateur restreint → 403
       requestBody:
         required: true
         content:
@@ -151,6 +155,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/Request' }
+                  warnings: { $ref: '#/components/schemas/Warnings' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '422': { $ref: '#/components/responses/ValidationError' }
@@ -218,7 +223,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Offers]
-      summary: Proposer une offre (intervenant validé, demande `publiee`)
+      summary: Proposer une offre (intervenant validé, demande `publiee`) — `message` filtré par le moteur de détection (J5)
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       requestBody:
         required: true
@@ -234,6 +239,7 @@ paths:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/Offer' }
+                  warnings: { $ref: '#/components/schemas/Warnings' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
@@ -346,15 +352,16 @@ paths:
                 - <fichier image>
       responses:
         '201':
-          description: Étape créée (MissionStep avec `proofs`)
+          description: Étape créée (MissionStep avec `proofs`) — `note` filtrée par le moteur de détection (J5)
           content:
             application/json:
               schema:
                 type: object
                 properties:
                   data: { $ref: '#/components/schemas/MissionStep' }
+                  warnings: { $ref: '#/components/schemas/Warnings' }
         '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { description: Acteur non autorisé (client, tiers, intervenant non validé) }
+        '403': { description: Acteur non autorisé (client, tiers, intervenant non validé, utilisateur restreint) }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Transition de mission non autorisée }
         '422': { $ref: '#/components/responses/ValidationError' }
@@ -464,19 +471,37 @@ paths:
   /missions/{id}/messages:
     get:
       tags: [Chat]
-      summary: Historique du chat de la mission
-      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      summary: >-
+        Historique du chat de la mission, ordre chronologique,
+        paginé (20/page). Réservé aux deux participants ;
+        reste lisible après clôture de la mission.
+      parameters:
+        - { $ref: '#/components/parameters/Id' }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
       responses:
         '200':
-          description: Messages (texte déjà masqué)
+          description: Messages paginés (`data`, `links`, `meta`) — texte déjà masqué
           content:
             application/json:
               schema:
-                type: array
-                items: { $ref: '#/components/schemas/Message' }
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Message' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
     post:
       tags: [Chat]
-      summary: Envoyer un message (analysé côté serveur avant diffusion)
+      summary: >-
+        Envoyer un message (2000 caractères max, 30/min). Le texte
+        est analysé par le moteur de détection AVANT enregistrement :
+        coordonnées → masquées + `warnings` ; coordonnées
+        manifestes ou demande de contact du responsable → 422 ;
+        utilisateur restreint → 403 ; politique chat non acceptée
+        → 428 ; mission `confirmee`/`annulee` → 409. Le message
+        est ensuite diffusé sur le canal privé `mission.{id}`.
       parameters: [ { $ref: '#/components/parameters/Id' } ]
       requestBody:
         required: true
@@ -489,15 +514,39 @@ paths:
                 body: { type: string, maxLength: 2000 }
       responses:
         '201':
-          description: Message diffusé, éventuellement masqué
+          description: Message créé (version masquée) et diffusé
           content:
             application/json:
               schema:
                 type: object
                 properties:
-                  message: { $ref: '#/components/schemas/Message' }
-                  warning: { type: string, nullable: true, description: Rappel de la politique si détection }
+                  data: { $ref: '#/components/schemas/Message' }
+                  warnings: { $ref: '#/components/schemas/Warnings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Tiers, ou utilisateur restreint (récidive) }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Chat fermé (mission confirmee ou annulee) }
+        '422': { $ref: '#/components/responses/ValidationError' }
+        '428': { description: Politique chat non acceptée — appeler POST /me/chat-policy/accept }
         '429': { $ref: '#/components/responses/TooManyRequests' }
+  /me/chat-policy/accept:
+    post:
+      tags: [Chat]
+      summary: >-
+        Accepter la politique anti-contournement du chat.
+        Obligatoire avant le premier message (sinon 428).
+        Idempotent.
+      responses:
+        '200':
+          description: Politique acceptée
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { $ref: '#/components/schemas/PublicUser' }
+                  chat_policy_accepted_at: { type: string, format: date-time }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /missions/{id}/call-token:
     post:
       tags: [Call]
@@ -615,9 +664,97 @@ paths:
   /backoffice/alerts:
     get:
       tags: [Backoffice]
-      summary: Liste des alertes de détection
+      summary: >-
+        Liste paginée des alertes du moteur de détection
+        (responsable/admin). Contexte minimal : règles, score,
+        dates — jamais de texte inspecté.
+      parameters:
+        - { name: status, in: query, schema: { type: string, enum: [ouverte, en_cours, traitee] } }
+        - { name: reason, in: query, schema: { type: string, enum: [contact, manager_contact, circumvention, recidive] } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
       responses:
-        '200': { description: Alertes ouvertes }
+        '200':
+          description: Alertes paginées (`data`, `links`, `meta`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/Alert' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /backoffice/alerts/{id}/handle:
+    post:
+      tags: [Backoffice]
+      summary: >-
+        Traiter une alerte : `en_cours` ou `traitee` avec une
+        résolution courte (elle-même inspectée par le moteur —
+        des coordonnées y sont masquées ou bloquées en 422).
+        `traitee` est terminal.
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [en_cours, traitee] }
+                resolution: { type: string, maxLength: 1000 }
+      responses:
+        '200':
+          description: Alerte mise à jour
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Alert' }
+                  warnings: { $ref: '#/components/schemas/Warnings' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Alerte déjà traitée }
+        '422': { $ref: '#/components/responses/ValidationError' }
+  /backoffice/users/{id}/restriction:
+    post:
+      tags: [Backoffice]
+      summary: >-
+        Confirmer ou lever une restriction utilisateur
+        (responsable/admin), avec motif obligatoire — tracé dans
+        `audit_logs`. `confirmer` pose `restricted_until`
+        (défaut : maintenant + fenêtre de récidive) ; `lever`
+        repasse le compte actif.
+      parameters: [ { $ref: '#/components/parameters/Id' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, motif]
+              properties:
+                action: { type: string, enum: [confirmer, lever] }
+                motif: { type: string, maxLength: 500, description: Texte libre, inspecté par le moteur }
+                until: { type: string, format: date-time, description: Fin de restriction (confirmer seulement) }
+      responses:
+        '200':
+          description: Utilisateur mis à jour (vue publique)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PublicUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { description: Aucune restriction active à lever }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /backoffice/disputes/{id}/decide:
     post:
       tags: [Backoffice]
@@ -929,12 +1066,49 @@ components:
         created_at: { type: string, format: date-time }
     Message:
       type: object
+      description: >-
+        Message du chat de mission. `body` est TOUJOURS la version
+        masquée par le moteur de détection : le texte original
+        n'est jamais stocké ni renvoyé.
       properties:
         id: { type: string, format: uuid }
         sender: { $ref: '#/components/schemas/PublicUser' }
-        body: { type: string }
-        masked: { type: boolean }
+        body: { type: string, description: Texte masqué s'il y a lieu }
+        was_masked: { type: boolean, description: true si le moteur a masqué des coordonnées }
         created_at: { type: string, format: date-time }
+    Alert:
+      type: object
+      description: >-
+        Alerte du moteur de détection pour le back-office.
+        Contexte minimal : règles déclenchées, score, type de
+        source — JAMAIS le texte inspecté (ni original ni masqué).
+      properties:
+        id: { type: string, format: uuid }
+        reason:
+          type: string
+          enum: [contact, manager_contact, circumvention, recidive]
+        status: { type: string, enum: [ouverte, en_cours, traitee] }
+        user: { $ref: '#/components/schemas/PublicUser' }
+        detection:
+          type: object
+          nullable: true
+          properties:
+            score: { type: integer, minimum: 0, maximum: 100 }
+            decision: { type: string, enum: [mask, block] }
+            rules: { type: array, items: { type: string }, description: Règles déclenchées }
+            source_type: { type: string, description: 'message, request, offer, step_note, alert_resolution, profile' }
+            created_at: { type: string, format: date-time }
+        resolution: { type: string, nullable: true, description: Décision humaine, masquée si besoin }
+        handled_by: { $ref: '#/components/schemas/PublicUser' }
+        handled_at: { type: string, format: date-time, nullable: true }
+        created_at: { type: string, format: date-time }
+    Warnings:
+      type: array
+      description: >-
+        Présent quand un texte libre a été masqué par le moteur de
+        détection. Chaque entrée nomme le champ et les règles
+        déclenchées ; l'utilisateur voit le texte déjà masqué.
+      items: { type: string, example: 'body : numéro masqué' }
     Payment:
       type: object
       properties:

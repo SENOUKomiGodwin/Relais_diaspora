@@ -2,6 +2,7 @@
 
 namespace App\Domains\Requests\Application;
 
+use App\Domains\Moderation\Application\ContactGuard;
 use App\Domains\Requests\Domain\OfferStatus;
 use App\Domains\Requests\Domain\RequestStatus;
 use App\Domains\Requests\Domain\RequestType;
@@ -24,13 +25,20 @@ use Illuminate\Validation\ValidationException;
  * - une seule offre par intervenant et par demande : pré-vérification
  *   pour un 409 propre, et la contrainte UNIQUE (request_id,
  *   provider_id) rattrape la course en 409 aussi.
+ *
+ * J5 : `message` passe par ContactGuard (masquage + journalisation,
+ * block → 422). Le message stocké est toujours la version masquée.
  */
 class SubmitOffer
 {
+    public function __construct(private readonly ContactGuard $guard) {}
+
     /**
      * @param  array{price_xof: int, delay_hours: int, message?: string|null}  $data
+     * @param  array<int, string>|null  $warnings  rempli par
+     *                                             référence quand le message a été masqué.
      */
-    public function handle(ServiceRequest $request, User $provider, array $data): Offer
+    public function handle(ServiceRequest $request, User $provider, array $data, ?array &$warnings = null): Offer
     {
         abort_if($request->status !== RequestStatus::Publiee, 409, 'Cette demande n\'est plus ouverte aux offres.');
 
@@ -50,13 +58,30 @@ class SubmitOffer
             abort(409, 'Vous avez déjà déposé une offre sur cette demande.');
         }
 
+        // J5 : le message libre est inspecté APRÈS les contrôles
+        // métier (une offre refusée n'est pas journalisée).
+        $message = $data['message'] ?? null;
+        if ($message !== null && trim($message) !== '') {
+            $guarded = $this->guard->inspect($provider, $message, 'offer');
+            if ($guarded->blocked) {
+                $this->guard->flush($provider);
+                throw ValidationException::withMessages([
+                    'message' => 'Ce message contient des coordonnées interdites.',
+                ]);
+            }
+            $message = $guarded->text;
+            if ($guarded->wasMasked && $warnings !== null) {
+                $warnings[] = 'message : '.implode(', ', $guarded->labels).' masqué(s)';
+            }
+        }
+
         try {
-            return Offer::create([
+            $offer = Offer::create([
                 'request_id' => $request->id,
                 'provider_id' => $provider->id,
                 'price_xof' => $data['price_xof'],
                 'delay_hours' => $data['delay_hours'],
-                'message' => $data['message'] ?? null,
+                'message' => $message,
                 'status' => OfferStatus::EnAttente->value,
             ]);
         } catch (QueryException $e) {
@@ -68,5 +93,10 @@ class SubmitOffer
 
             throw $e;
         }
+
+        // Rattache les détections à l'offre créée.
+        $this->guard->flush($provider, $offer->id);
+
+        return $offer;
     }
 }

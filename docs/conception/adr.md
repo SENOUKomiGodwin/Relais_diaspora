@@ -128,3 +128,24 @@
 - Le client doit être joignable au moment de la remise pour communiquer le code — cohérent avec le scénario « la famille reçoit pour le diaspora ».
 - Le compteur de tentatives est une donnée de sécurité : il doit survivre aux échecs (d'où l'UPDATE hors transaction dans `ValidateDeliveryCode`).
 - La transition `livree → confirmee` reste réservée au paiement (J6) : la machine à états la connaît, aucune route ne l'expose.
+
+---
+
+## ADR-007 · Moteur de détection de contacts par règles, côté serveur, sans original conservé
+
+**Contexte.** La plateforme doit empêcher tout échange de contacts (téléphone, e-mail, liens, réseaux sociaux) et de contournement, dans le chat comme dans tous les textes libres, sans service externe ni bibliothèque d'IA (cahier des charges). Le texte original d'un message piégé ne doit jamais être conservé : ni en base, ni dans les journaux, ni dans les événements.
+
+**Décision.** Un moteur de règles en PHP pur (`App\Domains\Moderation\Application\Detection\ContactDetector`) applique la chaîne imposée : **normaliser** (minuscules, NFKC, sans accents, homoglyphes `O→0`/`l→1`/`S→5` dans les suites de chiffres, nombres en lettres FR/EN convertis en chiffres, séparateurs retirés), puis **règles** (6 classes : téléphone, e-mail, URL/domaine, réseau social, contact du responsable, contournement), **score**, **décision** (`pass` / `mask` / `block`, masquage par défaut), **journalisation**. Seules les règles déclenchées et le score sont stockés dans `detections` — jamais le texte. Le point d'entrée unique `ContactGuard` est branché sur tous les textes libres (messages, demandes, offres, notes d'étape, résolution d'alerte, motif de restriction) et centralise : refus des utilisateurs restreints (403), masquage + `warnings` dans les réponses, alertes back-office (`manager_contact`, `circumvention`, `recidive`), et restriction temporaire automatique au seuil `detection.max_hits` sur `detection.window_days`. Le numéro découpé sur plusieurs messages est reconstitué depuis les N derniers messages du même expéditeur (`detection.context_messages`, `detection.context_window_minutes`). Un humain (responsable/admin) décide ensuite de lever ou confirmer la restriction (`POST /backoffice/users/{id}/restriction`, tracé dans `audit_logs`).
+
+**Alternatives écartées.**
+
+- _Service externe ou classifieur IA_ : interdits par le cahier des charges, et enverraient le texte utilisateur à un tiers — contraire à la promesse de confidentialité.
+- _Conserver le texte original pour modération_ : créerait une base de données de contacts en clair, exactement ce que la plateforme s'engage à ne pas avoir.
+- _Blocage systématique (422) des contacts_ : un numéro coincé dans une description bloquerait toute la demande ; le masquage avertit sans punir l'utilisateur.
+
+**Conséquences.**
+
+- Le rappel dépend des règles : mesuré sur le corpus (voir `docs/securite/detection-resultats.md`), un message qui ne contient qu'un fragment de numéro reste indétectable seul — limite assumée et documentée.
+- Chaque texte libre inspecté ajoute une requête de contexte (chat) et une écriture `detections` quand il y a détection : coût accepté, index `(user_id, created_at)` posé pour la récidive.
+- La restriction automatique est une décision « à confirmer » : le délai (`restricted_until` = fenêtre de jours) et le fait qu'un humain doive lever ou confirmer sont les garde-fous.
+- Le chat est ouvert à l'écriture dans les états `attribuee` à `livree`, en lecture seule après `confirmee`/`annulee` : la preuve de remise et la confirmation clôturent l'échange — « à confirmer » avec le front.
