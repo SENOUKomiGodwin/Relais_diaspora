@@ -40,7 +40,10 @@ x-laravel: &laravel
     # DERNIER stage du Dockerfile (dev). docker-compose.dev.yml
     # surcharge cette valeur avec `target: dev`.
     target: runtime
-  image: relais/backend:runtime
+  # BACKEND_IMAGE permet le retour arrière : pointer vers le tag
+  # de la version précédente (ex. relais/backend:v0.9) puis
+  # `docker compose up -d`. Voir docs/exploitation/deploiement.md.
+  image: ${BACKEND_IMAGE:-relais/backend:runtime}
   user: "1000:1000"
   environment: *laravel-env
   security_opt:
