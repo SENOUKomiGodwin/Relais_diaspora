@@ -1,0 +1,18 @@
+meta {
+  name: Cancel request
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{host}}/api/v1/requests/{{request_id}}/cancel
+  body: json
+  auth: bearer
+}
+body:json {
+{}
+}
+
+auth:bearer {
+  token: {{token}}
+}

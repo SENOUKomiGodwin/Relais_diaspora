@@ -1,0 +1,22 @@
+meta {
+  name: Publish request
+  type: http
+  seq: 11
+}
+
+post {
+  url: {{host}}/api/v1/requests
+  body: json
+  auth: bearer
+}
+body:json {
+{"type":"course","title":"Courses marché","description":"Description suffisamment longue pour être valide.","location_public":"Cotonou, Akpakpa","budget_max_xof":20000,"details":{"pickup_place":"Marché","delivery_place":"Domicile"},"items":[{"label":"Riz","quantity":2}]}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+if (res.body.data && res.body.data.id) { bru.setEnvVar("request_id", res.body.data.id); }
+}

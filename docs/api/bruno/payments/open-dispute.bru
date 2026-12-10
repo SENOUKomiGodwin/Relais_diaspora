@@ -1,0 +1,18 @@
+meta {
+  name: Open dispute
+  type: http
+  seq: 34
+}
+
+post {
+  url: {{host}}/api/v1/payments/{{payment_id}}/dispute
+  body: json
+  auth: bearer
+}
+body:json {
+{"reason":"Litige de test."}
+}
+
+auth:bearer {
+  token: {{token}}
+}

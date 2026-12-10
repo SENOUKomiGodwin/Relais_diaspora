@@ -1,0 +1,22 @@
+meta {
+  name: Submit offer
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{host}}/api/v1/requests/{{request_id}}/offers
+  body: json
+  auth: bearer
+}
+body:json {
+{"price_xof":15000,"delay_hours":24,"message":"Je passe ce soir."}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+if (res.body.data && res.body.data.id) { bru.setEnvVar("offer_id", res.body.data.id); }
+}

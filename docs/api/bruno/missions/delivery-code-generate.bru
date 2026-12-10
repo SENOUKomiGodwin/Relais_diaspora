@@ -1,0 +1,22 @@
+meta {
+  name: Delivery code generate
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{host}}/api/v1/missions/{{mission_id}}/delivery-code
+  body: json
+  auth: bearer
+}
+body:json {
+{}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+if (res.body.delivery_code) { bru.setEnvVar("delivery_code", res.body.delivery_code); }
+}

@@ -1,0 +1,18 @@
+meta {
+  name: Decide dispute
+  type: http
+  seq: 51
+}
+
+post {
+  url: {{host}}/api/v1/backoffice/disputes/{{dispute_id}}/decide
+  body: json
+  auth: bearer
+}
+body:json {
+{"decision":"release","comment":"Versement au livreur."}
+}
+
+auth:bearer {
+  token: {{token}}
+}

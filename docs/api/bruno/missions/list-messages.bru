@@ -1,0 +1,15 @@
+meta {
+  name: List messages
+  type: http
+  seq: 27
+}
+
+get {
+  url: {{host}}/api/v1/missions/{{mission_id}}/messages
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

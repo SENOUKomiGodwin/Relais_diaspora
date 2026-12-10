@@ -1,0 +1,25 @@
+meta {
+  name: Initiate payment
+  type: http
+  seq: 30
+}
+
+post {
+  url: {{host}}/api/v1/payments
+  body: json
+  auth: bearer
+}
+headers {
+  Idempotency-Key: bruno-{{timestamp}}
+}
+body:json {
+{"mission_id":"{{mission_id}}"}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+if (res.body.data && res.body.data.id) { bru.setEnvVar("payment_id", res.body.data.id); }
+}

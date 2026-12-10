@@ -1,0 +1,18 @@
+meta {
+  name: Declare step en_cours
+  type: http
+  seq: 22
+}
+
+post {
+  url: {{host}}/api/v1/missions/{{mission_id}}/steps
+  body: json
+  auth: bearer
+}
+body:json {
+{"status":"en_cours","note":"Départ."}
+}
+
+auth:bearer {
+  token: {{token}}
+}

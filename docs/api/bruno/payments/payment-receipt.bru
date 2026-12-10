@@ -1,0 +1,15 @@
+meta {
+  name: Payment receipt
+  type: http
+  seq: 35
+}
+
+get {
+  url: {{host}}/api/v1/payments/{{payment_id}}/receipt
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

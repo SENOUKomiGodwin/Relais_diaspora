@@ -1,0 +1,18 @@
+meta {
+  name: Handle alert
+  type: http
+  seq: 54
+}
+
+post {
+  url: {{host}}/api/v1/backoffice/alerts/{{alert_id}}/handle
+  body: json
+  auth: bearer
+}
+body:json {
+{"status":"traitee","resolution":"Vu."}
+}
+
+auth:bearer {
+  token: {{token}}
+}

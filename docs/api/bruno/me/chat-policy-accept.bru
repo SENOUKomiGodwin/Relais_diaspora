@@ -1,0 +1,18 @@
+meta {
+  name: Chat policy accept
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{host}}/api/v1/me/chat-policy/accept
+  body: json
+  auth: bearer
+}
+body:json {
+{}
+}
+
+auth:bearer {
+  token: {{token}}
+}

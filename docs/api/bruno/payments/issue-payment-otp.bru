@@ -1,0 +1,18 @@
+meta {
+  name: Issue payment OTP
+  type: http
+  seq: 32
+}
+
+post {
+  url: {{host}}/api/v1/payments/{{payment_id}}/otp
+  body: json
+  auth: bearer
+}
+body:json {
+{}
+}
+
+auth:bearer {
+  token: {{token}}
+}
