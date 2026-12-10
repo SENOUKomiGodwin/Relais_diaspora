@@ -65,6 +65,11 @@ jobs:
       - name: Dependances Composer
         run: composer install --no-interaction --prefer-dist --no-progress
 
+      - name: Audit des vulnerabilites (composer audit)
+        # Echec sur toute vulnabilite connue affectant les deps
+        # de production ou de dev (J7).
+        run: composer audit --no-interaction
+
       - name: Base de test PostgreSQL
         run: psql "postgresql://relais:ci_password_change_me@127.0.0.1:5432/relais" -c "CREATE DATABASE relais_test;"
 

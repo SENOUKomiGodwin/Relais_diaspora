@@ -60,9 +60,14 @@ services:
     environment:
       BACKEND: http://nginx:8080
       SERVER_NAME: ${SERVER_NAME:-localhost}
-      # DetectionOnly à J2, On (blocage) à J7
-      MODSEC_RULE_ENGINE: ${WAF_MODE:-DetectionOnly}
+      # On (blocage) depuis J7 — .env.example WAF_MODE=On
+      MODSEC_RULE_ENGINE: ${WAF_MODE:-On}
       PARANOIA: ${WAF_PARANOIA:-1}
+    volumes:
+      # Exclusions CRS ciblées (par règle + chemin, jamais globales).
+      # Montage dans plugins/ : inclus APRÈS toutes les règles CRS
+      # (cf. /docker-entrypoint.d/94-activate-plugins.sh de l'image).
+      - ./waf/crs-plugins:/opt/owasp-crs/plugins:ro
     depends_on:
       nginx:
         condition: service_healthy
@@ -123,6 +128,16 @@ services:
           api_key: ${LIVEKIT_API_KEY}
           urls:
             - http://nginx:8080/api/v1/webhooks/livekit
+        # TURN (recommandé en production pour masquer les IP des
+        # participants quand le P2P direct est impossible) :
+        #   turn:
+        #     enabled: true
+        #     domain: turn.votre-domaine.tld   # + certificat TLS
+        #     tls_port: 443
+        #     udp_port: 3478
+        #     external_tls: true
+        # En développement local, WebRTC en UDP/TCP direct suffit —
+        # TURN n'est PAS testé ici (voir docs/securite/dossier-securite.md).
     networks:
       - edge
       - app

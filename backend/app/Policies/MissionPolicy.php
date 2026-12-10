@@ -56,4 +56,10 @@ class MissionPolicy
     {
         return $mission->isParticipant($user);
     }
+
+    /** Demander un jeton d'appel : les deux participants (état vérifié par le cas d'usage → 409). */
+    public function startCall(User $user, Mission $mission): bool
+    {
+        return $mission->isParticipant($user);
+    }
 }
