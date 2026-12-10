@@ -39,6 +39,11 @@
              PSP_SIMULATOR_URL reste vide : les tests injectent les
              webhooks directement, sans appel HTTP sortant. -->
         <server name="PSP_WEBHOOK_SECRET" value="test-webhook-secret" force="true"/>
+        <!-- Clé/secret de test pour les JWT LiveKit (J7) : les
+             webhooks sont signés dans les tests avec cette paire. -->
+        <server name="LIVEKIT_API_KEY" value="test-livekit-key" force="true"/>
+        <server name="LIVEKIT_API_SECRET" value="test-livekit-secret-32chars-minimum" force="true"/>
+        <server name="LIVEKIT_URL" value="ws://localhost:7880" force="true"/>
         <server name="PULSE_ENABLED" value="false" force="true"/>
         <server name="TELESCOPE_ENABLED" value="false" force="true"/>
         <server name="NIGHTWATCH_ENABLED" value="false" force="true"/>

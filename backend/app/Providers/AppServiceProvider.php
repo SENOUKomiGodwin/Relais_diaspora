@@ -97,6 +97,13 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by('payconfirm|'.$request->user()?->id.'|'.$request->route('id'));
         });
 
+        // J7 — jetons d'appel LiveKit : 10 par minute et par
+        // utilisateur (un appel = quelques jetons de 5 min ; la
+        // limite bloque la demande en rafale, pas l'usage normal).
+        RateLimiter::for('call-token', function (Request $request) {
+            return Limit::perMinute(10)->by('calltoken|'.$request->user()?->id);
+        });
+
         // Webhooks PSP publics : 60 par minute et par IP — un
         // PSP légitime émet peu d'événements, la limite bloque
         // le balayage et les rejeux en rafale.

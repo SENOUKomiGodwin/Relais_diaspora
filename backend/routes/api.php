@@ -12,10 +12,12 @@ use App\Http\Controllers\Backoffice\ValidateProviderController;
 use App\Http\Controllers\Files\ShowFileController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Me\AcceptChatPolicyController;
+use App\Http\Controllers\Me\DeleteMeController;
 use App\Http\Controllers\Missions\CancelMissionController;
 use App\Http\Controllers\Missions\GenerateDeliveryCodeController;
 use App\Http\Controllers\Missions\IndexMessagesController;
 use App\Http\Controllers\Missions\IndexMissionsController;
+use App\Http\Controllers\Missions\IssueCallTokenController;
 use App\Http\Controllers\Missions\ShowMissionController;
 use App\Http\Controllers\Missions\StoreMessageController;
 use App\Http\Controllers\Missions\StoreStepController;
@@ -33,6 +35,7 @@ use App\Http\Controllers\Requests\IndexRequestsController;
 use App\Http\Controllers\Requests\ShowRequestController;
 use App\Http\Controllers\Requests\StoreOfferController;
 use App\Http\Controllers\Requests\StoreRequestController;
+use App\Http\Controllers\Webhooks\ProcessLiveKitWebhookController;
 use App\Http\Controllers\Webhooks\ProcessPspWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -51,6 +54,11 @@ Route::prefix('v1')->group(function () {
     // signature HMAC-SHA256 (X-Signature + X-Timestamp) et limité
     // en débit par IP.
     Route::post('/webhooks/psp', ProcessPspWebhookController::class)
+        ->middleware('throttle:webhooks');
+
+    // J7 — webhook LiveKit public : authentifié par le JWT de
+    // l'en-tête Authorization (claim sha256 du corps brut).
+    Route::post('/webhooks/livekit', ProcessLiveKitWebhookController::class)
         ->middleware('throttle:webhooks');
 
     Route::middleware('auth:sanctum')->group(function () {
@@ -83,6 +91,11 @@ Route::prefix('v1')->group(function () {
         // J5 — politique chat (acceptation obligatoire avant le
         // premier message) et chat de mission.
         Route::post('/me/chat-policy/accept', AcceptChatPolicyController::class);
+
+        // J7 — droit à l'effacement : anonymise le compte de
+        // l'appelant (données personnelles remplacées, jetons
+        // révoqués ; historique et journal préservés).
+        Route::delete('/me', DeleteMeController::class);
 
         // J3 — moteur de demandes, offres et attribution.
         // whereUuid : un identifiant non-UUID est une 404, pas une 500.
@@ -121,6 +134,12 @@ Route::prefix('v1')->group(function () {
             ->whereUuid('id');
         Route::post('/missions/{id}/messages', StoreMessageController::class)
             ->middleware('throttle:messages')
+            ->whereUuid('id');
+
+        // J7 — appel audio LiveKit : jeton 5 min, audio seulement,
+        // participants d'une mission active (attribuee → livree).
+        Route::post('/missions/{id}/call-token', IssueCallTokenController::class)
+            ->middleware('throttle:call-token')
             ->whereUuid('id');
 
         // J6 — paiement avec séquestre simulé : initiation

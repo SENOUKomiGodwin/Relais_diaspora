@@ -302,6 +302,68 @@ function drivePayment(TestCase $t, Payment $payment, string $type): void
     postSignedWebhook($t, webhookBody($payment->fresh(), $type))->assertOk();
 }
 
+/*
+|--------------------------------------------------------------------------
+| J7 — webhooks LiveKit (JWT HS256 + claim sha256 du corps brut)
+|--------------------------------------------------------------------------
+|
+| Le format reproduit celui de `livekit/protocol/webhook/verifier.go` :
+| Authorization = JWT brut signé avec LIVEKIT_API_SECRET, claim
+| `sha256` = base64(SHA256(corps)). Clé/secret de test dans
+| phpunit.xml.
+|
+*/
+
+/** Construit un JWT HS256 arbitraire pour les tests LiveKit. */
+function livekitJwt(array $claims, string $secret = 'test-livekit-secret-32chars-minimum'): string
+{
+    $b64 = fn (string $data): string => rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+    $header = $b64((string) json_encode(['alg' => 'HS256', 'typ' => 'JWT']));
+    $payload = $b64((string) json_encode($claims));
+    $signature = $b64(hash_hmac('sha256', $header.'.'.$payload, $secret, true));
+
+    return $header.'.'.$payload.'.'.$signature;
+}
+
+/**
+ * Envoie un webhook LiveKit signé à POST /api/v1/webhooks/livekit.
+ * `$body` est le payload JSON ; le claim `sha256` est calculé
+ * dessus comme le fait le serveur LiveKit.
+ */
+function postLivekitWebhook(
+    TestCase $t,
+    array $body,
+    ?string $secret = 'test-livekit-secret-32chars-minimum',
+    ?string $apiKey = 'test-livekit-key',
+    ?int $expiresIn = 300,
+    bool $omitSha256 = false,
+): TestResponse {
+    $raw = (string) json_encode($body);
+    $now = time();
+    $claims = [
+        'iss' => $apiKey,
+        'exp' => $now + ($expiresIn ?? 300),
+        'nbf' => $now,
+        'iat' => $now,
+    ];
+    if (! $omitSha256) {
+        $claims['sha256'] = base64_encode(hash('sha256', $raw, true));
+    }
+
+    return $t->call(
+        'POST',
+        '/api/v1/webhooks/livekit',
+        [],
+        [],
+        [],
+        [
+            'CONTENT_TYPE' => 'application/webhook+json',
+            'HTTP_AUTHORIZATION' => livekitJwt($claims, (string) $secret),
+        ],
+        $raw,
+    );
+}
+
 /**
  * Vérifie qu'aucune clé `email`/`phone` (à tout niveau) n'apparaît
  * dans la charge utile JSON — règle absolue du projet.
