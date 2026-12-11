@@ -1,0 +1,17 @@
+meta {
+  name: LiveKit webhook
+  type: http
+  seq: 61
+}
+
+post {
+  url: {{host}}/api/v1/webhooks/livekit
+  body: json
+  auth: none
+}
+headers {
+  Authorization: <jwt-livekit>
+}
+body:json {
+{"event":"room_finished","room":{"name":"room-uuid","sid":"RM_x"}}
+}

@@ -1,0 +1,18 @@
+meta {
+  name: Send message
+  type: http
+  seq: 28
+}
+
+post {
+  url: {{host}}/api/v1/missions/{{mission_id}}/messages
+  body: json
+  auth: bearer
+}
+body:json {
+{"body":"Message de test."}
+}
+
+auth:bearer {
+  token: {{token}}
+}

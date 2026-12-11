@@ -73,7 +73,7 @@ req_multipart() { # req_multipart <chemin> <jeton> <status> <note> <fichier>
 latest_otp() { # latest_otp <motif>
     local pattern="$1" code=""
     for _ in 1 2 3 4 5; do
-        code="$(docker compose logs api --tail=300 2>/dev/null \
+        code="$(docker compose -p "${COMPOSE_PROJECT:-relais-diaspora}" logs api --tail=300 2>/dev/null \
             | grep "$pattern" | tail -1 | grep -oE '[0-9]{6}' | tail -1)"
         [ -n "$code" ] && break
         sleep 1
@@ -87,7 +87,7 @@ login() { # login <email> <password> -> token sur stdout
     local otp
     otp="$(latest_otp 'OTP de connexion')"
     if [ -z "$otp" ]; then
-        echo "!! OTP de connexion introuvable dans les logs (docker compose logs api)" >&2
+        echo "!! OTP de connexion introuvable dans les logs (docker compose -p "${COMPOSE_PROJECT:-relais-diaspora}" logs api)" >&2
         return 1
     fi
     req POST /auth/login '' "{\"email\":\"$email\",\"password\":\"$pass\",\"otp\":\"$otp\"}" >/dev/null
@@ -97,7 +97,7 @@ login() { # login <email> <password> -> token sur stdout
 payment_otp() { # payment_otp <motif release|receipt> -> code
     local purpose="$1" code=""
     for _ in 1 2 3 4 5; do
-        code="$(docker compose logs api --tail=300 2>/dev/null \
+        code="$(docker compose -p "${COMPOSE_PROJECT:-relais-diaspora}" logs api --tail=300 2>/dev/null \
             | grep "OTP paiement $purpose" | tail -1 | grep -oE '[0-9]{6}' | tail -1)"
         [ -n "$code" ] && break
         sleep 1

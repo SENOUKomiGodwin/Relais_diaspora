@@ -1,0 +1,22 @@
+meta {
+  name: Accept offer
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{host}}/api/v1/requests/{{request_id}}/offers/{{offer_id}}/accept
+  body: json
+  auth: bearer
+}
+body:json {
+{}
+}
+
+auth:bearer {
+  token: {{token}}
+}
+
+tests {
+if (res.body.data && res.body.data.id) { bru.setEnvVar("mission_id", res.body.data.id); }
+}

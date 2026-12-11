@@ -1,0 +1,15 @@
+meta {
+  name: List disputes
+  type: http
+  seq: 50
+}
+
+get {
+  url: {{host}}/api/v1/backoffice/disputes
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{token}}
+}

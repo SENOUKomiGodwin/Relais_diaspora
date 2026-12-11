@@ -1,0 +1,18 @@
+meta {
+  name: Validate provider
+  type: http
+  seq: 52
+}
+
+post {
+  url: {{host}}/api/v1/backoffice/providers/{{user_id}}/validate
+  body: json
+  auth: bearer
+}
+body:json {
+{"approved":true}
+}
+
+auth:bearer {
+  token: {{token}}
+}

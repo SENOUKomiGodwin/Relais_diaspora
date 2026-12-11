@@ -1,0 +1,19 @@
+meta {
+  name: Broadcasting auth
+  type: http
+  seq: 70
+}
+
+get {
+  url: {{host}}/api/v1/broadcasting/auth
+  body: none
+  auth: bearer
+}
+params:query {
+  channel_name: private-mission.{{mission_id}}
+  socket_id: 1234.5678
+}
+
+auth:bearer {
+  token: {{token}}
+}

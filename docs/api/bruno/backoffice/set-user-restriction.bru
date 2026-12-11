@@ -1,0 +1,18 @@
+meta {
+  name: Set user restriction
+  type: http
+  seq: 55
+}
+
+post {
+  url: {{host}}/api/v1/backoffice/users/{{user_id}}/restriction
+  body: json
+  auth: bearer
+}
+body:json {
+{"action":"confirmer","motif":"Test."}
+}
+
+auth:bearer {
+  token: {{token}}
+}

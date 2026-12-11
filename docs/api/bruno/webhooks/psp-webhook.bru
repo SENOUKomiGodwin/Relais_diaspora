@@ -1,0 +1,18 @@
+meta {
+  name: PSP webhook
+  type: http
+  seq: 60
+}
+
+post {
+  url: {{host}}/api/v1/webhooks/psp
+  body: json
+  auth: none
+}
+headers {
+  X-Signature: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  X-Timestamp: 1700000000
+}
+body:json {
+{"event_id":"evt-bruno","type":"funds_received","payload":{"payment_id":"{{payment_id}}","psp_reference":"bruno","amount_xof":15000,"currency":"XOF"}}
+}

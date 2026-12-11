@@ -19,6 +19,30 @@ tags:
   - name: Payments
   - name: Backoffice
 paths:
+  /broadcasting/auth:
+    get:
+      tags: [Realtime]
+      summary: Authentification du canal privé (Reverb/Pusher)
+      description: >-
+        Endpoint interne Laravel Broadcasting : le client y
+        authentifie sa souscription aux canaux privés
+        (`private-mission.{id}`). Réservé aux routes documentées
+        dans `routes/channels.php`.
+      parameters:
+        - { name: channel_name, in: query, required: true, schema: { type: string } }
+        - { name: socket_id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Autorisé }
+        '403': { description: Canal non autorisé }
+    post:
+      tags: [Realtime]
+      summary: Authentification du canal privé (variante POST)
+      parameters:
+        - { name: channel_name, in: query, required: true, schema: { type: string } }
+        - { name: socket_id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Autorisé }
+        '403': { description: Canal non autorisé }
   /health:
     get:
       tags: [Auth]
@@ -547,6 +571,30 @@ paths:
                   user: { $ref: '#/components/schemas/PublicUser' }
                   chat_policy_accepted_at: { type: string, format: date-time }
         '401': { $ref: '#/components/responses/Unauthorized' }
+  /me:
+    delete:
+      tags: [Identity]
+      summary: Anonymiser son compte (droit à l'effacement)
+      description: >-
+        Remplace le pseudo, l'e-mail et le téléphone par des valeurs
+        techniques, révoque TOUS les jetons Sanctum. Le journal
+        d'écritures (`ledger_entries`), les missions clôturées et
+        les traces de modération sont conservés (obligations
+        légales / preuve). Le compte anonymisé ne peut plus se
+        connecter.
+      responses:
+        '200':
+          description: Compte anonymisé
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      deleted: { type: boolean }
+        '401': { $ref: '#/components/responses/Unauthorized' }
   /missions/{id}/call-token:
     post:
       tags: [Call]
@@ -758,6 +806,38 @@ paths:
         '401': { description: Signature ou horodatage invalide }
         '422': { description: Corps webhook malformé }
         '429': { description: Limite de débit par IP }
+  /webhooks/livekit:
+    post:
+      tags: [Call]
+      security: []
+      summary: Notification LiveKit (room_finished → ended_at)
+      description: >-
+        Endpoint public authentifié par le JWT de l'en-tête
+        `Authorization` (jeton BRUT, sans préfixe « Bearer »)
+        signé avec LIVEKIT_API_SECRET (claims `iss`, `exp`,
+        `sha256` = base64 de SHA256(corps brut)). JWT ou
+        empreinte invalide → 401.
+        `room_finished` renseigne `call_sessions.ended_at` ;
+        les autres événements sont acquittés sans effet.
+      parameters:
+        - { name: Authorization, in: header, required: true, schema: { type: string }, description: 'JWT LiveKit brut (sans Bearer)' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                event: { type: string, example: room_finished }
+                room:
+                  type: object
+                  properties:
+                    name: { type: string }
+                    sid: { type: string }
+      responses:
+        '200': { description: Événement traité ou ignoré }
+        '401': { description: JWT ou empreinte invalide }
+        '429': { description: Limite de débit par IP }
   /backoffice/disputes:
     get:
       tags: [Backoffice]
@@ -929,23 +1009,6 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: Aucune restriction active à lever }
         '422': { $ref: '#/components/responses/ValidationError' }
-  /backoffice/disputes/{id}/decide:
-    post:
-      tags: [Backoffice]
-      summary: Trancher un litige (verser ou rembourser)
-      parameters: [ { $ref: '#/components/parameters/Id' } ]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [decision]
-              properties:
-                decision: { type: string, enum: [release, refund] }
-                comment: { type: string }
-      responses:
-        '200': { description: Décision tracée }
 components:
   securitySchemes:
     bearerAuth:

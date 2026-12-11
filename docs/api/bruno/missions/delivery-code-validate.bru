@@ -1,0 +1,18 @@
+meta {
+  name: Delivery code validate
+  type: http
+  seq: 24
+}
+
+post {
+  url: {{host}}/api/v1/missions/{{mission_id}}/delivery-code/validate
+  body: json
+  auth: bearer
+}
+body:json {
+{"code":"{{delivery_code}}"}
+}
+
+auth:bearer {
+  token: {{token}}
+}

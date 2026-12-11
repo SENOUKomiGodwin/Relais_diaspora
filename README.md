@@ -17,6 +17,21 @@ D
 
 ## Lancement
 
+### Lancement en une commande
+
+```bash
+./scripts/init-env.sh        # Linux/macOS (copie .env.example → .env, génère APP_KEY)
+# ou : scripts\init-env.ps1  # Windows PowerShell
+docker compose up -d --build
+./scripts/smoke-test.sh      # recette complète : 29 étapes, code de sortie ≠ 0 si KO
+```
+
+`AUTO_MIGRATE=true` et `AUTO_SEED_DEMO=true` (dans `.env.example`) font
+tourner migrations et seed idempotents au premier démarrage du conteneur
+`api` — c'est ce qui permet le démarrage « zéro » depuis un clone. En
+production : `AUTO_SEED_DEMO=false` (voir
+[`docs/exploitation/deploiement.md`](docs/exploitation/deploiement.md)).
+
 ### Mode déploiement (par défaut — `docker compose up` suffit)
 
 Le code et les dépendances sont **dans l'image** (`backend/Dockerfile`,
@@ -88,7 +103,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 docker compose exec postgres psql -U relais -d relais -c "CREATE DATABASE relais_test;"
 
 # 3. Tests et qualité dans le conteneur api
-docker compose exec api vendor/bin/pest              # Pest, 230 tests
+docker compose exec api vendor/bin/pest              # Pest, 297 tests
 docker compose exec api vendor/bin/pint --test        # style Laravel
 docker compose exec api vendor/bin/phpstan analyse --memory-limit=1G  # Larastan niveau 5
 ```
@@ -96,8 +111,23 @@ docker compose exec api vendor/bin/phpstan analyse --memory-limit=1G  # Larastan
 > `php artisan test` n'existe pas dans ce projet : Pest s'appelle via
 > `vendor/bin/pest` directement.
 
-La CI (GitHub Actions) exécute les mêmes vérifications + gitleaks,
-construction de l'image et analyse Trivy sur chaque pull request.
+### Recette et contrats
+
+```bash
+./scripts/smoke-test.sh      # parcours complet via :8080 (inscription, OTP,
+                             # demande→offre→mission→étapes→code de remise,
+                             # chat masqué, paiement jusqu'à clôture, appel)
+./scripts/check-openapi.sh   # compare route:list ↔ openapi.yaml (doit être 0 écart)
+./scripts/waf-check.sh       # 10 charges malveillantes → 403 + parcours légitime
+```
+
+La CI (GitHub Actions) exécute Pest + Pint + PHPStan + `composer audit`,
+gitleaks sur tout l'historique, construction de l'image et analyse
+Trivy (CRITICAL corrigeables) sur chaque pull request. Le pipeline de
+déploiement manuel/étiquette est dans
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) — voir
+[`docs/exploitation/deploiement.md`](docs/exploitation/deploiement.md)
+pour les secrets requis et la procédure de retour arrière (testée).
 
 ## API — J3 : demandes, offres, missions
 
@@ -139,6 +169,9 @@ et [`docs/conception/guide-j5.md`](docs/conception/guide-j5.md) (J5),
 | POST | `/webhooks/psp` | Webhook PSP public signé HMAC-SHA256 — J6 |
 | GET | `/backoffice/disputes` | Litiges en cours (responsable/admin) — J6 |
 | POST | `/backoffice/disputes/{id}/decide` | Trancher : `release` ou `refund` — J6 |
+| POST | `/missions/{id}/call-token` | Jeton LiveKit audio (2 participants, mission active) — J7 |
+| POST | `/webhooks/livekit` | Webhook LiveKit public (JWT `Authorization` + sha256 corps) — J7 |
+| DELETE | `/me` | Anonymiser son compte (jetons révoqués, journal conservé) — J7 |
 
 Règles clés : `address_private` n'est visible que par le client auteur
 et, après attribution, par l'intervenant retenu ; une seule offre par
@@ -218,6 +251,26 @@ d'e-mail ni de téléphone.
   En production : acteur de paiement agréé (conserver l'argent de
   tiers est réglementé).
 
+### J7 — appels audio, WAF en blocage, sécurité
+
+- **Appels audio** : `POST /missions/{id}/call-token` délivre un JWT
+  LiveKit HS256 (5 min, audio seul, identité = pseudo, salle UUID non
+  devinable dans `call_sessions`). `CallRequested` est diffusé sur le
+  canal privé `mission.{id}` ; `POST /webhooks/livekit` (signature
+  JWT + sha256 du corps) renseigne `ended_at` sur `room_finished`.
+  Aucun enregistrement. En production : TURN pour masquer les IP
+  (voir `docs/exploitation/deploiement.md` §3).
+- **WAF** : `WAF_MODE=On` (CRS niveau 1, 853 règles). Contrôle :
+  `scripts/waf-check.sh` (10 attaques → 403 + parcours complet OK),
+  preuves dans `docs/securite/preuves-waf.md`.
+- **Confidentialité** : `DELETE /me` anonymise le compte (pseudo,
+  e-mail, téléphone remplacés, jetons révoqués) sans toucher au
+  journal d'écritures ni aux missions clôturées. Un test parcourt
+  TOUTES les routes API et vérifie qu'aucune réponse ne fuit
+  l'e-mail/téléphone d'un autre utilisateur.
+- **Dossier de sécurité** : `docs/securite/dossier-securite.md`
+  (checklist complète avec preuves), menaces mises à jour.
+
 ## Pile technique
 
 - **API** : PHP 8.4, Laravel 13, Sanctum, Reverb
@@ -239,21 +292,31 @@ relais-diaspora/
 ├── docker-compose.dev.yml    surcharge développement (code monté + dev-deps)
 ├── backend/                  (J2) API Laravel
 ├── frontend/                 (J2) PWA React
+├── psp-simulator/            (J6) simulateur de prestataire de paiement
 ├── docker/                   (J2) configuration Nginx et WAF
-├── .github/workflows/        (J2) pipeline CI
-└── docs/
+├── waf/                      exclusions CRS documentées
+├── scripts/                  init-env, smoke-test, waf-check, check-openapi
+└── .github/workflows/        ci.yml + deploy.yml
+    docs/
     ├── api/
-    │   ├── openapi.yaml      contrat d'API
-    │   └── bruno/            collection de requêtes
-    ├── conception/           dictionnaire de données, MCD, MLD, diagrammes, ADR
-    └── securite/             corpus de détection, menaces, preuves du WAF
+    │   ├── openapi.yaml      contrat d'API (39 opérations)
+    │   └── bruno/            collection de requêtes + environnements
+    ├── conception/           dictionnaire de données, MCD, MLD, ADR, guides J3-J6, guide E2E
+    ├── exploitation/         déploiement, sauvegarde, retour arrière
+    └── securite/             corpus, menaces, WAF, dossier de sécurité
 ```
+
+## Branches
+
+- `main` : version livrée (étiquette `v1.0` après fusion)
+- `develop` : intégration des missions
+- `backend/<sujet>-j<N>` / `frontend/<sujet>-j<N>` : branches de mission, une PR par mission
 
 ## Documentation
 
 - Contrat d'API : [`docs/api/openapi.yaml`](docs/api/openapi.yaml)
 - Dictionnaire de données : [`docs/conception/dictionnaire_de_donnees.md`](docs/conception/dictionnaire_de_donnees.md)
-- Modèles et diagrammes (MCD, MLD, états) : [`docs/conception/relais_diaspora_j1.drawio`](docs/conception/relais_diaspora_j1.drawio)
+- Modèles et diagrammes (MCD, MLD, états) : [`docs/conception/relais_diaspora.drawio`](docs/conception/relais_diaspora.drawio)
 - Corpus de détection de contacts : [`docs/securite/corpus_detection.xlsx`](docs/securite/corpus_detection.xlsx)
 - Résultats du moteur de détection : [`docs/securite/detection-resultats.md`](docs/securite/detection-resultats.md)
 
@@ -263,4 +326,27 @@ relais-diaspora/
 - Aucun secret dans Git : les variables d'environnement vont dans `.env`, jamais commité.
 - Le contrat `openapi.yaml` est mis à jour dans le même commit que la route concernée.
 - Une tâche est terminée quand le code est relu, les tests passent, le contrat est à jour et la fonction tourne dans Docker.
+
+## Usage d'assistants IA
+
+Ce projet a été développé avec l'aide d'assistants IA (Devin, Cognition)
+en pair-programming : génération de code, tests et documentation
+encadrés par relecture humaine. L'ensemble du code est relu et les
+tests exécutés localement avant chaque merge.
+
+## Limites connues
+
+- **Appels audio** : le jeton et les webhooks sont prouvés côté
+  back-end ; l'appel réel entre deux navigateurs et le relais TURN
+  (masquage des IP) ne sont pas testés — voir
+  `docs/securite/dossier-securite.md` §5.
+- **Paiement** : simulateur local uniquement ; une mise en production
+  exige un acteur de paiement agréé.
+- **HTTPS** : configuré pour le WAF mais non testé avec un vrai
+  certificat (voir `docs/exploitation/deploiement.md` §3).
+- **WebSocket** : la montée 101 est vérifiée à travers le WAF ;
+  l'abonnement authentifié de bout en bout avec le front n'est pas
+  testé (front hors de ce dépôt).
+- **Suppression de compte** : anonymisation (pas effacement physique)
+  pour préserver le journal d'écritures et les missions clôturées.
 

@@ -1,0 +1,18 @@
+meta {
+  name: Confirm payment
+  type: http
+  seq: 33
+}
+
+post {
+  url: {{host}}/api/v1/payments/{{payment_id}}/confirm
+  body: json
+  auth: bearer
+}
+body:json {
+{"otp":"123456"}
+}
+
+auth:bearer {
+  token: {{token}}
+}
