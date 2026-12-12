@@ -97,7 +97,7 @@ export default function Notifications() {
     return (
       <section className="mt-6">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-[#1E40AF] font-instrument">{label}</h2>
-        <ul className="mt-3 flex flex-col gap-3">
+        <ul className="mt-3 flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-4 xl:grid-cols-3">
           {list.map((n) => {
             const s = styles[n.kind];
             return (
@@ -129,7 +129,7 @@ export default function Notifications() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6 md:max-w-3xl md:px-8 md:pb-12 lg:max-w-5xl lg:px-10">
       <header className="flex items-center justify-between pb-2">
         <div className="flex items-center gap-3">
           <Link to="/accueil" aria-label="Retour" className="text-[#0F172A]">

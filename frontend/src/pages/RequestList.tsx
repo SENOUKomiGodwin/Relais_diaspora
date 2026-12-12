@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router-dom";
-import { ClipboardList, Home, House, Search, ShoppingCart, MapPin, User } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Search, ShoppingCart, MapPin, House } from "lucide-react";
 
 type Filter = "Toutes" | "Moins chères";
 
@@ -41,9 +41,6 @@ const icons = { course: ShoppingCart, maison: House };
 // « Proches » est retiré : il faudrait une distance renvoyée par l'API pour le trier
 const filters: Filter[] = ["Toutes", "Moins chères"];
 
-const navItemClass = (isActive: boolean) =>
-  `flex flex-col items-center gap-1 py-2 ${isActive ? "font-medium text-[#1E40AF]" : "text-[#64748B]"}`;
-
 function formatFcfa(value: number) {
   return `${value.toLocaleString("fr-FR").replace(/\s/g, " ")} FCFA`;
 }
@@ -58,8 +55,8 @@ export default function RequestList() {
     .sort((a, b) => (filter === "Moins chères" ? a.amount - b.amount : 0));
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white">
-      <div className="flex-1 overflow-y-auto px-6 pb-28 pt-10">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white md:max-w-3xl lg:max-w-5xl">
+      <div className="flex-1 overflow-y-auto px-6 pb-28 pt-10 md:px-8 md:pb-12 lg:px-10">
         <p className="font-jakarta text-xs font-semibold uppercase tracking-wide text-[#1E40AF]">
           Espace intervenant
         </p>
@@ -104,7 +101,7 @@ export default function RequestList() {
           {visible.length} missions à découvrir
         </p>
 
-        <ul className="mt-3 flex flex-col gap-4">
+        <ul className="mt-3 flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3">
           {visible.map((r) => {
             const Icon = icons[r.type];
             return (
@@ -133,24 +130,6 @@ export default function RequestList() {
           })}
         </ul>
       </div>
-
-      <nav
-        aria-label="Navigation principale"
-        className="sticky bottom-0 grid grid-cols-3 border-t border-[#E2E8F0] bg-white pb-[env(safe-area-inset-bottom)] pt-2 font-instrument text-xs"
-      >
-        <NavLink to="/demandes" className={({ isActive }) => navItemClass(isActive)}>
-          <Home size={20} aria-hidden="true" />
-          Accueil
-        </NavLink>
-        <NavLink to="/mes-demandes" className={({ isActive }) => navItemClass(isActive)}>
-          <ClipboardList size={20} aria-hidden="true" />
-          Missions
-        </NavLink>
-        <NavLink to="/profil" className={({ isActive }) => navItemClass(isActive)}>
-          <User size={20} aria-hidden="true" />
-          Profil
-        </NavLink>
-      </nav>
     </main>
   );
 }

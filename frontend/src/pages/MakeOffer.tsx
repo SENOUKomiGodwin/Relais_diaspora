@@ -44,7 +44,7 @@ export default function MakeOffer() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6 md:max-w-3xl md:px-8 md:pb-12 lg:max-w-4xl lg:px-10">
       <header className="flex items-center gap-3 pb-6">
         <Link to={`/demande/${id}`} aria-label="Retour" className="text-[#0F172A]">
           <ArrowLeft size={18} />

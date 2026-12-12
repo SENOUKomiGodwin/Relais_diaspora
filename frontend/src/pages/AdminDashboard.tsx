@@ -44,7 +44,7 @@ export default function AdminDashboard() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6 md:max-w-3xl md:px-8 md:pb-12 lg:max-w-5xl lg:px-10">
       <header className="flex items-start justify-between pb-6">
         <div className="flex items-center gap-3">
           <Link to="/accueil" aria-label="Retour" className="text-[#0F172A]">
@@ -102,7 +102,7 @@ export default function AdminDashboard() {
       </div>
 
       {tab === "Comptes" ? (
-        <ul className="mt-5 flex flex-col gap-4">
+        <ul className="mt-5 flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-5">
           {items.map((p) => (
             <li key={p.id} className="rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm">
               <div className="flex items-start justify-between gap-3">

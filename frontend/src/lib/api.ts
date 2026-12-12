@@ -36,6 +36,10 @@ export function clearToken() {
 async function mockFetch<T>(path: string, options: RequestOptions): Promise<T> {
   await new Promise((resolve) => setTimeout(resolve, 400));
 
+  if (path === "/auth/login") {
+    return { token: "mock-token" } as T;
+  }
+
   if (path === "/auth/register") {
     return {} as T;
   }

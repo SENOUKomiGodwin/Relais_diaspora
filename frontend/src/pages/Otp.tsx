@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Mail, CheckCircle2, RotateCw, ShieldCheck } from "lucide-react";
 import { apiFetch, ApiError } from "../lib/api";
+import logo from "../assets/logo.png";
 
 const CODE_LENGTH = 6;
 const RESEND_DELAY = 42;
@@ -102,8 +103,8 @@ export default function Otp() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-10 pt-6">
-      <header className="flex items-center justify-between pb-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-10 pt-6 md:max-w-xl md:px-8 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-0 lg:p-0">
+      <header className="flex items-center justify-between pb-6 lg:col-start-2 lg:row-start-1 lg:mx-auto lg:w-full lg:max-w-xl lg:pt-10">
         <Link
           to="/inscription"
           aria-label="Retour"
@@ -117,9 +118,18 @@ export default function Otp() {
         </span>
       </header>
 
+      {/* Panneau marque : Desktop uniquement */}
+      <div className="hidden lg:col-start-1 lg:row-start-1 lg:row-span-3 lg:flex lg:min-h-dvh lg:flex-col lg:items-center lg:justify-center lg:gap-8 lg:bg-[#9A4B2B] lg:px-16 lg:text-center">
+        <img src={logo} alt="Logo Relais Diaspora" className="logo-animate h-44 w-44 rounded-full object-contain" />
+        <div>
+          <p className="font-jakarta text-3xl font-bold text-white">Relais Diaspora.</p>
+          <p className="mt-3 text-lg text-white/80 font-instrument">Vos missions, à portée de main.</p>
+        </div>
+      </div>
+
       <form
         onSubmit={handleSubmit}
-        className="mt-16 rounded-3xl border border-[#E7D9D2] bg-[#F7F0EC] p-5"
+        className="mt-16 rounded-3xl border border-[#E7D9D2] bg-[#F7F0EC] p-5 lg:col-start-2 lg:row-start-2 lg:mx-auto lg:mt-8 lg:w-full lg:max-w-xl lg:self-center"
       >
         <div className="flex items-center gap-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#7A3E1F] text-white">
@@ -178,7 +188,7 @@ export default function Otp() {
         </button>
       </form>
 
-      <div className="mt-4 flex items-center justify-between rounded-full border border-[#E2E8F0] px-5 py-3 text-sm font-instrument">
+      <div className="mt-4 flex items-center justify-between rounded-full border border-[#E2E8F0] px-5 py-3 text-sm font-instrument lg:col-start-2 lg:row-start-3 lg:mx-auto lg:w-full lg:max-w-xl lg:pb-10">
         <span className="text-[#64748B]">Aucun code reçu ?</span>
         <button
           type="button"

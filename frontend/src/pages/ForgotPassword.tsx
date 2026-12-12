@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Mail, RotateCcw } from "lucide-react";
+import logo from "../assets/logo.png";
 
 export default function ForgotPassword() {
   const [email, setEmail] = useState("");
@@ -19,14 +20,25 @@ export default function ForgotPassword() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-10 pt-6">
-      <header className="flex items-center gap-3 pb-8">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-10 pt-6 md:max-w-xl md:px-8 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-0 lg:p-0">
+      <header className="flex items-center gap-3 pb-8 lg:col-start-2 lg:row-start-1 lg:mx-auto lg:w-full lg:max-w-xl lg:pt-10">
         <Link to="/connexion" aria-label="Retour à la connexion" className="text-[#0F172A]">
           <ArrowLeft size={18} />
         </Link>
         <h1 className="font-jakarta text-base font-medium text-[#0F172A]">Réinitialisation</h1>
       </header>
 
+      {/* Panneau marque : Desktop uniquement */}
+      <div className="hidden lg:col-start-1 lg:row-start-1 lg:row-span-3 lg:flex lg:min-h-dvh lg:flex-col lg:items-center lg:justify-center lg:gap-8 lg:bg-[#9A4B2B] lg:px-16 lg:text-center">
+        <img src={logo} alt="Logo Relais Diaspora" className="logo-animate h-44 w-44 rounded-full object-contain" />
+        <div>
+          <p className="font-jakarta text-3xl font-bold text-white">Relais Diaspora.</p>
+          <p className="mt-3 text-lg text-white/80 font-instrument">Vos missions, à portée de main.</p>
+        </div>
+      </div>
+
+      {/* Contenu : display:contents sur mobile/tablette, colonne droite sur Desktop */}
+      <div className="contents lg:col-start-2 lg:row-start-2 lg:flex lg:min-h-0 lg:w-full lg:max-w-xl lg:flex-col lg:self-center lg:px-12">
       <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#FFF1EC] text-[#9A4B2B]">
         <RotateCcw size={22} aria-hidden="true" />
       </div>
@@ -73,8 +85,9 @@ export default function ForgotPassword() {
           </form>
         </>
       )}
+      </div>
 
-      <p className="mt-auto pt-10 text-center text-sm text-[#64748B] font-instrument">
+      <p className="mt-auto pt-10 text-center text-sm text-[#64748B] font-instrument lg:col-start-2 lg:row-start-3 lg:mx-auto lg:w-full lg:max-w-xl lg:px-12 lg:pb-10 lg:pt-6">
         Vous vous en souvenez ?{" "}
         <Link to="/connexion" className="font-semibold text-[#9A4B2B]">
           Se connecter

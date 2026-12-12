@@ -1,3 +1,4 @@
+
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
@@ -19,8 +20,12 @@ export default defineConfig({
       },
     }),
   ],
+
   server: {
     host: true,
     port: 5173,
+    allowedHosts: [
+      "trickily-manicotti-axis.ngrok-free.dev",
+    ],
   },
 });

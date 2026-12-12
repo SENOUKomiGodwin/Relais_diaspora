@@ -43,7 +43,7 @@ export default function ConstructionTracking() {
   const toValidate = steps.find((s) => s.state === "a_valider");
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6 md:max-w-3xl md:px-8 md:pb-12 lg:max-w-5xl lg:px-10">
       <header className="flex items-center justify-between pb-6">
         <div className="flex items-center gap-3">
           <Link to="/mes-demandes" aria-label="Retour" className="text-[#0F172A]">
@@ -94,7 +94,7 @@ export default function ConstructionTracking() {
         <span className="text-xs text-[#64748B] font-instrument">{steps.length} étapes</span>
       </div>
 
-      <ul className="mt-3 flex flex-col gap-3">
+      <ul className="mt-3 flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-4 xl:grid-cols-3">
         {steps.map((s) => (
           <li
             key={s.label}

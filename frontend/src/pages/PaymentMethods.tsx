@@ -23,7 +23,7 @@ export default function PaymentMethods() {
   const [selected, setSelected] = useState("visa");
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6 md:max-w-3xl md:px-8 md:pb-12 lg:max-w-5xl lg:px-10">
       <header className="flex items-center gap-3 pb-6">
         <Link to="/profil" aria-label="Retour" className="text-[#0F172A]">
           <ArrowLeft size={18} />
@@ -33,7 +33,7 @@ export default function PaymentMethods() {
 
       <p className="text-xs font-semibold uppercase tracking-wide text-[#1E40AF] font-instrument">Enregistrés</p>
 
-      <ul className="mt-3 flex flex-col gap-3">
+      <ul className="mt-3 flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-4 xl:grid-cols-3">
         {methods.map((m) => {
           const Icon = icons[m.kind];
           const active = selected === m.id;

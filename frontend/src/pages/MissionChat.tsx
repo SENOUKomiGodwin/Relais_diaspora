@@ -35,7 +35,7 @@ export default function MissionChat() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white md:max-w-2xl lg:max-w-3xl">
       <header className="flex items-center justify-between border-b border-[#0F172A] px-5 pb-4 pt-6">
         <div className="flex items-center gap-3">
           <Link to={`/missions/${id}`} aria-label="Retour" className="text-[#0F172A]">

@@ -25,7 +25,7 @@ export default function AudioCall() {
   }, []);
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col items-center bg-[#9A4B2B] px-6 pb-10 pt-8 text-white">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col items-center bg-[#9A4B2B] px-6 pb-10 pt-8 text-white md:max-w-2xl lg:max-w-3xl">
       <span className="flex items-center gap-2 rounded-full border border-white/40 bg-white/10 px-4 py-2 text-xs font-medium font-instrument">
         <ShieldCheck size={14} aria-hidden="true" />
         Appel sécurisé · Numéro masqué

@@ -54,17 +54,17 @@ const style = {
     Icon: ArrowDown,
   },
   sortie: {
-    bg: "bg-white",
-    border: "border-[#E2E8F0]",
-    icon: "bg-[#F1F5F9] text-[#334155]",
-    amount: "text-[#0F172A]",
+    bg: "bg-[#FEF2F2]",
+    border: "border-[#FECACA]",
+    icon: "bg-white text-[#B91C1C]",
+    amount: "text-[#B91C1C]",
     Icon: ArrowUp,
   },
 } as const;
 
 export default function Wallet() {
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-8">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-8 md:max-w-3xl md:px-8 md:pb-12 lg:max-w-6xl lg:px-10">
       <header className="flex items-start justify-between">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wide text-[#1E40AF] font-instrument">
@@ -94,33 +94,44 @@ export default function Wallet() {
       {/* Retrait : à brancher avec POST /api/v1/wallet/withdrawals */}
       <button
         type="button"
-        className="mt-4 min-h-[52px] rounded-xl bg-[#0F172A] px-4 py-3 text-base font-medium text-white font-instrument"
+        className="mt-4 min-h-[52px] rounded-xl bg-[#0F172A] px-4 py-3 text-base font-medium text-white font-instrument transition duration-200 hover:opacity-90 active:scale-[0.98]"
       >
         Retirer vers Flooz / Mixx (simulé)
       </button>
 
       <h2 className="mt-8 font-jakarta text-lg font-semibold text-[#0F172A]">Derniers mouvements</h2>
 
-      <ul className="mt-3 flex flex-col gap-3">
+      <ul className="mt-3 flex flex-col gap-3 md:grid md:grid-cols-2 md:gap-4 xl:grid-cols-3">
         {movements.map((m) => {
           const s = style[m.kind];
           return (
-            <li key={m.id} className={`flex items-center gap-3 rounded-2xl border p-4 ${s.bg} ${s.border}`}>
-              <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${s.icon}`}>
+            <li
+              key={m.id}
+              className={`flex items-start gap-3 rounded-2xl border p-4 ${s.bg} ${s.border}`}
+            >
+              <span
+                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${s.icon}`}
+              >
                 <s.Icon size={18} aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-jakarta text-sm font-semibold text-[#0F172A]">{m.title}</p>
-                <p className="mt-0.5 truncate text-xs text-[#64748B] font-instrument">{m.detail}</p>
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="min-w-0 font-jakarta text-sm font-semibold text-[#0F172A]">
+                    {m.title}
+                  </p>
+                  <p className={`shrink-0 text-right font-jakarta text-sm font-semibold ${s.amount}`}>
+                    {m.amount}
+                  </p>
+                </div>
+                <p className="mt-0.5 break-words text-xs text-[#64748B] font-instrument">{m.detail}</p>
               </div>
-              <span className={`shrink-0 font-jakarta text-sm font-semibold ${s.amount}`}>{m.amount}</span>
             </li>
           );
         })}
       </ul>
 
       <div className="mt-auto pt-8 text-center text-xs text-[#64748B] font-instrument">
-        <Link to="/demandes" className="font-medium text-[#9A4B2B]">
+        <Link to="/mes-demandes" className="font-medium text-[#9A4B2B]">
           Retour aux demandes
         </Link>
       </div>

@@ -23,7 +23,7 @@ export default function Help() {
   const [openFaq, setOpenFaq] = useState<string | null>("sequestre");
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6 md:max-w-3xl md:px-8 md:pb-12 lg:max-w-5xl lg:px-10">
       <header className="flex items-center gap-3 pb-6">
         <Link to="/accueil" aria-label="Retour" className="text-[#0F172A]">
           <ArrowLeft size={18} />
@@ -66,7 +66,7 @@ export default function Help() {
         <h2 className="text-xs font-semibold uppercase tracking-wide text-[#1E40AF] font-instrument">
           Questions fréquentes
         </h2>
-        <ul className="mt-3 flex flex-col gap-3">
+        <ul className="mt-3 flex flex-col gap-3 xl:grid xl:grid-cols-2 xl:gap-4">
           {faqs.map((f) => {
             const open = openFaq === f.id;
             return (

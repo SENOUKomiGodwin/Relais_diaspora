@@ -86,7 +86,7 @@ export default function SystemStates() {
   }, [state]);
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-10">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-10 md:max-w-3xl md:px-8 md:pb-12 lg:max-w-5xl lg:px-10">
       <p className="text-xs font-semibold uppercase tracking-wide text-[#1E40AF] font-instrument">
         États système
       </p>

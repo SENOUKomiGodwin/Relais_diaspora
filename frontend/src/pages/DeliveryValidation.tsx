@@ -41,7 +41,7 @@ export default function DeliveryValidation() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-8 pt-6 md:max-w-3xl md:px-8 md:pb-12 lg:max-w-3xl lg:px-10">
       <header className="flex items-center gap-3 pb-6">
         <Link to={`/missions/${id}`} aria-label="Retour" className="text-[#0F172A]">
           <ArrowLeft size={18} />
@@ -72,7 +72,7 @@ export default function DeliveryValidation() {
         </div>
       </section>
 
-      <form onSubmit={handleSubmit} className="mt-5 flex flex-1 flex-col gap-5">
+      <form onSubmit={handleSubmit} className="mt-5 flex flex-1 flex-col gap-5 lg:grid lg:grid-cols-2 lg:content-start">
         <div className="rounded-2xl border border-[#E7D9D2] bg-[#F7F0EC] p-5">
           <div className="flex items-center gap-2">
             <ShieldCheck size={18} className="text-[#7A3E1F]" aria-hidden="true" />
@@ -117,7 +117,7 @@ export default function DeliveryValidation() {
 
         <button
           type="submit"
-          className="mt-auto min-h-[52px] rounded-xl bg-[#9A4B2B] px-4 py-3 text-base font-medium text-white font-instrument shadow-md"
+          className="mt-auto min-h-[52px] rounded-xl bg-[#9A4B2B] px-4 py-3 text-base font-medium text-white font-instrument shadow-md lg:col-span-2"
         >
           Confirmer la remise
         </button>

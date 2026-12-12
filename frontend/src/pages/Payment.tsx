@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Link, NavLink, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ClipboardList, Home, Lock, User } from "lucide-react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Lock } from "lucide-react";
 
 // Données de démonstration, remplacées par GET /api/v1/missions/{id} à l'étape suivante
 const mission = {
@@ -13,8 +13,6 @@ const mission = {
 function formatFcfa(value: number) {
   return `${value.toLocaleString("fr-FR").replace(/\s/g, " ")} FCFA`;
 }
-
-const navItemClass = "flex flex-col items-center gap-1 py-2 text-[#9A4B2B]";
 
 export default function Payment() {
   const { id } = useParams();
@@ -31,8 +29,8 @@ export default function Payment() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white">
-      <div className="flex flex-1 flex-col px-6 pb-8 pt-6">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white md:max-w-2xl lg:max-w-3xl">
+      <div className="flex flex-1 flex-col px-6 pb-8 pt-6 md:mx-auto md:w-full md:max-w-xl md:px-8 lg:max-w-2xl lg:px-10">
         <header className="flex items-center gap-3 pb-8">
           <Link to={`/missions/${id}`} aria-label="Retour" className="text-[#0F172A]">
             <ArrowLeft size={18} />
@@ -96,24 +94,6 @@ export default function Payment() {
           </p>
         </div>
       </div>
-
-      <nav
-        aria-label="Navigation principale"
-        className="sticky bottom-0 grid grid-cols-3 border-t border-[#E2E8F0] bg-white pb-[env(safe-area-inset-bottom)] pt-2 font-instrument text-xs"
-      >
-        <NavLink to="/accueil" className={navItemClass}>
-          <Home size={20} aria-hidden="true" />
-          Accueil
-        </NavLink>
-        <NavLink to="/mes-demandes" className={navItemClass}>
-          <ClipboardList size={20} aria-hidden="true" />
-          Missions
-        </NavLink>
-        <NavLink to="/profil" className={navItemClass}>
-          <User size={20} aria-hidden="true" />
-          Profil
-        </NavLink>
-      </nav>
     </main>
   );
 }

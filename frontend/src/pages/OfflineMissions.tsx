@@ -40,7 +40,7 @@ export default function OfflineMissions() {
   );
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white">
+    <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white md:max-w-3xl lg:max-w-5xl">
       <div className="flex items-center justify-between bg-[#0F172A] px-5 py-2 text-xs text-white font-instrument">
         <span className="flex items-center gap-2">
           <WifiOff size={14} aria-hidden="true" />
@@ -49,7 +49,7 @@ export default function OfflineMissions() {
         <span>{time}</span>
       </div>
 
-      <div className="flex flex-1 flex-col px-6 pb-8 pt-6">
+      <div className="flex flex-1 flex-col px-6 pb-8 pt-6 md:px-8 md:pb-12 lg:px-10">
         <p className="text-xs font-semibold uppercase tracking-wide text-[#1E40AF] font-instrument">
           Mode hors ligne
         </p>
@@ -60,7 +60,7 @@ export default function OfflineMissions() {
           Vous pouvez consulter vos missions enregistrées sans réseau. Les offres seront envoyées dès le retour de la connexion.
         </p>
 
-        <ul className="mt-6 flex flex-col gap-4">
+        <ul className="mt-6 flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3">
           {missions.map((m) => {
             const Icon = icons[m.type];
             return (
