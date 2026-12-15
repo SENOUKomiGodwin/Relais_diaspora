@@ -86,11 +86,16 @@ services:
     restart: unless-stopped
 
   # --- Nginx : PWA, API (FastCGI), WebSocket (Reverb). Aucun port publié -----
+  # L'image est construite depuis frontend/Dockerfile : elle contient la
+  # PWA compilée dans /usr/share/nginx/html, sur la même base nginx
+  # non-root qu'avant. Plus besoin de frontend/dist sur l'hôte.
   nginx:
-    image: nginxinc/nginx-unprivileged:1.28-alpine
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    image: ${FRONTEND_IMAGE:-relais/frontend:latest}
     volumes:
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-      - ./frontend/dist:/usr/share/nginx/html:ro
     # nginx résout les upstreams `api` et `reverb` au chargement de sa
     # config : il doit démarrer APRÈS eux, sinon "host not found in
     # upstream" et conteneur en échec.
