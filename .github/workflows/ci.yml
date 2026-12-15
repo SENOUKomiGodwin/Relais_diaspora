@@ -3,7 +3,7 @@ name: CI
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, develop]
 
 # Socle back-end : qualite du code PHP, tests sur PostgreSQL 18 + Redis,
 # secrets (gitleaks), construction et analyse de l'image Docker.
@@ -114,3 +114,34 @@ jobs:
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+
+  frontend:
+    name: PWA (lint + typecheck + tests + build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Node 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Dependances npm
+        run: npm ci
+
+      - name: oxlint
+        run: npm run lint
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Tests de fumee (Vitest)
+        run: npm test
+
+      - name: Build PWA
+        run: npm run build
