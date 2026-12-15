@@ -4,3 +4,8 @@
 /storage
 .postman/
 postman/
+
+# Sauvegardes et fichiers temporaires
+*.bkp
+docs/.*.bkp
+*~
