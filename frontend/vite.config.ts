@@ -27,5 +27,17 @@ export default defineConfig({
     allowedHosts: [
       "trickily-manicotti-axis.ngrok-free.dev",
     ],
+    proxy: {
+      // En dev, les appels API et le WebSocket Laravel Echo passent par le
+      // WAF local (même origine => pas de CORS, pas de config CORS côté API).
+      "/api": {
+        target: "http://localhost:8080",
+        changeOrigin: false,
+      },
+      "/app": {
+        target: "ws://localhost:8080",
+        ws: true,
+      },
+    },
   },
 });

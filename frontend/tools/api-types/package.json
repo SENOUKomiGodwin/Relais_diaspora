@@ -1,0 +1,13 @@
+{
+  "name": "relais-api-types",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Generation des types TypeScript depuis docs/api/openapi.yaml (openapi-typescript exige TypeScript 5, incompatible avec le TS7 du projet).",
+  "scripts": {
+    "generate": "openapi-typescript ../../../docs/api/openapi.yaml -o ../../src/api/schema.d.ts"
+  },
+  "dependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}
