@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router-dom";
 import { ChevronRight, ClipboardList, CreditCard, HelpCircle, LogOut, ShieldCheck, Star } from "lucide-react";
-import { clearToken } from "../lib/api";
+import { useAuth } from "../auth/AuthContext";
 
 // Données de démonstration, remplacées par GET /api/v1/profile à l'étape suivante
 const profile = {
@@ -22,11 +22,11 @@ const menu = [
 
 export default function Profile() {
   const navigate = useNavigate();
+  const { logout } = useAuth();
 
-  function handleLogout() {
-    // Supprime le jeton de session, puis renvoie vers l'accueil public
-    // À compléter avec l'appel de révocation côté API (POST /auth/logout) quand B l'aura prévu
-    clearToken();
+  async function handleLogout() {
+    // Révoque le jeton côté API (POST /auth/logout) puis purge la session locale
+    await logout();
     navigate("/", { replace: true });
   }
 

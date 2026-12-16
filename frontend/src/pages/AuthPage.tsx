@@ -4,7 +4,7 @@ import { ArrowLeft, Mail, Lock, Eye, EyeOff } from "lucide-react";
 import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 import logo from "../assets/logo.png";
-import { apiFetch, setToken, ApiError } from "../lib/api";
+import { api, ApiError } from "../api/client";
 
 type Role = "client" | "intervenant";
 
@@ -59,9 +59,10 @@ export default function AuthPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loginLoading, setLoginLoading] = useState(false);
+  // Message affiché après une inscription réussie (retour à /connexion)
+  const registered = (location.state as { registered?: boolean } | null)?.registered === true;
 
   // --- État : inscription ---
-  const [fullName, setFullName] = useState("");
   const [pseudo, setPseudo] = useState("");
   const [registerEmail, setRegisterEmail] = useState("");
   const [phone, setPhone] = useState<string | undefined>(undefined);
@@ -77,15 +78,21 @@ export default function AuthPage() {
     setLoginError(null);
     setLoginLoading(true);
     try {
-      const res = await apiFetch<{ token: string }>("/auth/login", {
-        method: "POST",
+      // Étape 1 de la connexion : l'API émet un OTP, le jeton
+      // n'arrive qu'à l'étape 2 (page /verification).
+      const res = await api.post("/auth/login", {
         body: { email, password },
       });
-      setToken(res.token);
-      navigate("/accueil");
+      if ("otp_sent" in res.data && res.data.otp_sent) {
+        navigate("/verification", { state: { email, password, mode: "login" } });
+      } else {
+        setLoginError("Réponse inattendue du serveur. Réessayez.");
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setLoginError("E-mail ou mot de passe incorrect.");
+      } else if (err instanceof ApiError && err.status === 429) {
+        setLoginError("Trop de tentatives. Réessayez dans quelques minutes.");
       } else {
         setLoginError("Connexion impossible. Réessayez plus tard.");
       }
@@ -108,30 +115,29 @@ export default function AuthPage() {
       return;
     }
 
-    // Intervenant : on passe à ECR-27 sans le mot de passe (il ne doit pas rester dans l'historique)
+    // Intervenant : l'écran dédié ajoute le sous-type (kind) exigé par le contrat
     if (role === "intervenant") {
       navigate("/inscription-prestataire", {
-        state: { fullName, pseudo, email: registerEmail, phone, consent },
+        state: { pseudo, email: registerEmail, phone, consent },
       });
       return;
     }
 
     setRegisterLoading(true);
     try {
-      await apiFetch("/auth/register", {
-        method: "POST",
+      // Contrat RegisterInput : pas de `full_name` — le pseudo est le
+      // seul nom public (écart signalé dans le rapport F1).
+      await api.post("/auth/register", {
         body: {
-          full_name: fullName,
           pseudo,
           email: registerEmail,
           phone,
           password: registerPassword,
-          role,
-          consent,
+          role: "client",
+          consent: true,
         },
       });
-      // codeSent indique à la page OTP d'afficher la confirmation d'envoi
-      navigate("/verification", { state: { email: registerEmail, codeSent: true } });
+      navigate("/connexion", { state: { registered: true } });
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {
         setRegisterError("Certaines informations sont invalides. Vérifiez le formulaire.");
@@ -346,6 +352,12 @@ export default function AuthPage() {
                 </Link>
               </div>
 
+              {registered && (
+                <p className="mt-4 rounded-xl bg-[#ECFDF5] p-3 text-sm text-[#047857] font-instrument">
+                  Compte créé avec succès. Connectez-vous pour continuer.
+                </p>
+              )}
+
               {loginError && (
                 <p role="alert" className="mt-4 text-sm text-[#B91C1C] font-instrument">
                   {loginError}
@@ -381,19 +393,7 @@ export default function AuthPage() {
               </h1>
 
               <div className="mt-8 flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:gap-5">
-                <label className="flex flex-col font-instrument text-sm font-medium text-[#0F172A]">
-                  Nom complet
-                  <input
-                    type="text"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Votre nom et prénom"
-                    className={inputClass}
-                    required
-                  />
-                </label>
-
-                <label className="flex flex-col font-instrument text-sm font-medium text-[#0F172A]">
+                <label className="flex flex-col font-instrument text-sm font-medium text-[#0F172A] lg:col-span-2">
                   Pseudonyme
                   <input
                     type="text"

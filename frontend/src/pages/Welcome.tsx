@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 import logo from "../assets/logo.png";
-import { apiFetch, setToken, ApiError } from "../lib/api";
+import { api, ApiError } from "../api/client";
 
 export default function Welcome() {
   const navigate = useNavigate();
@@ -17,12 +17,15 @@ export default function Welcome() {
     setError(null);
     setLoading(true);
     try {
-      const res = await apiFetch<{ token: string }>("/auth/login", {
-        method: "POST",
+      // Étape 1 : l'API émet un OTP, le jeton arrive à l'étape 2.
+      const res = await api.post("/auth/login", {
         body: { email, password },
       });
-      setToken(res.token);
-      navigate("/accueil");
+      if ("otp_sent" in res.data && res.data.otp_sent) {
+        navigate("/verification", { state: { email, password, mode: "login" } });
+      } else {
+        setError("Réponse inattendue du serveur. Réessayez.");
+      }
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         setError("E-mail ou mot de passe incorrect.");

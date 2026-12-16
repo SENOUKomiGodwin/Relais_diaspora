@@ -1,19 +1,25 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Mail, CheckCircle2, RotateCw, ShieldCheck } from "lucide-react";
-import { apiFetch, ApiError } from "../lib/api";
+import { api, ApiError } from "../api/client";
+import { useAuth } from "../auth/AuthContext";
+import { homeForRole, roleOf } from "../auth/session";
 import logo from "../assets/logo.png";
 
 const CODE_LENGTH = 6;
 const RESEND_DELAY = 42;
 
-type OtpState = { email?: string; codeSent?: boolean } | null;
+// `password` est requis pour le login en deux temps : le 2e appel
+// /auth/login rejoue {email, password, otp} et renvoie le jeton.
+type OtpState = { email?: string; password?: string; codeSent?: boolean } | null;
 
 export default function Otp() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { login } = useAuth();
   const state = location.state as OtpState;
   const email = state?.email ?? "";
+  const password = state?.password ?? "";
 
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(""));
   const [seconds, setSeconds] = useState(RESEND_DELAY);
@@ -32,10 +38,11 @@ export default function Otp() {
     return () => clearInterval(id);
   }, [seconds]);
 
-  // Sans e-mail, on ne peut pas vérifier le code : retour à l'inscription.
-  // Placé après tous les hooks pour respecter leur ordre à chaque rendu.
-  if (!email) {
-    return <Navigate to="/inscription" replace />;
+  // Sans e-mail ni mot de passe, le code ne peut pas être vérifié :
+  // retour à la connexion. Placé après tous les hooks pour respecter
+  // leur ordre à chaque rendu.
+  if (!email || !password) {
+    return <Navigate to="/connexion" replace />;
   }
 
   function handleChange(index: number, value: string) {
@@ -65,13 +72,19 @@ export default function Otp() {
 
     setLoading(true);
     try {
-      await apiFetch("/auth/otp/verify", {
-        method: "POST",
-        body: { email, code },
+      // Étape 2 : même endpoint /auth/login, avec le code OTP en plus.
+      const res = await api.post("/auth/login", {
+        body: { email, password, otp: code },
       });
-      navigate("/accueil");
+      if ("token" in res.data && res.data.token && res.data.user) {
+        const session = { token: res.data.token, user: res.data.user };
+        await login(session.token, session.user);
+        navigate(homeForRole(roleOf(session)), { replace: true });
+      } else {
+        setError("Réponse inattendue du serveur. Réessayez.");
+      }
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
+      if (err instanceof ApiError && err.status === 401) {
         setError("Code invalide ou expiré. Vérifiez le code reçu.");
       } else if (err instanceof ApiError && err.status === 429) {
         setError("Trop de tentatives. Réessayez dans quelques minutes.");
@@ -87,9 +100,10 @@ export default function Otp() {
     setError(null);
     setInfo(null);
     try {
-      await apiFetch("/auth/otp/resend", {
-        method: "POST",
-        body: { email },
+      // Pas d'endpoint de renvoi dédié : on relance l'étape 1,
+      // qui ré-émet un OTP (même contrat que la première connexion).
+      await api.post("/auth/login", {
+        body: { email, password },
       });
       setSeconds(RESEND_DELAY);
       setInfo("Nouveau code envoyé.");
@@ -106,7 +120,7 @@ export default function Otp() {
     <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white px-6 pb-10 pt-6 md:max-w-xl md:px-8 lg:grid lg:max-w-none lg:grid-cols-[minmax(0,7fr)_minmax(0,5fr)] lg:grid-rows-[auto_minmax(0,1fr)_auto] lg:gap-0 lg:p-0">
       <header className="flex items-center justify-between pb-6 lg:col-start-2 lg:row-start-1 lg:mx-auto lg:w-full lg:max-w-xl lg:pt-10">
         <Link
-          to="/inscription"
+          to="/connexion"
           aria-label="Retour"
           className="flex h-10 w-10 items-center justify-center rounded-full bg-[#F1F5F9] text-[#0F172A]"
         >
@@ -148,6 +162,13 @@ export default function Otp() {
             <CheckCircle2 size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>{info}</span>
           </div>
+        )}
+
+        {import.meta.env.DEV && (
+          <p className="mt-4 rounded-xl bg-[#FFF7ED] p-3 text-xs text-[#9A3412] font-instrument">
+            Développement : le code OTP est journalisé par l'API —{" "}
+            <code>docker compose logs api</code>
+          </p>
         )}
 
         {error && (

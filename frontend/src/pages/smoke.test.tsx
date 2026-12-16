@@ -1,11 +1,14 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter } from "react-router-dom";
+import { AuthProvider } from "../auth/AuthContext";
 import Welcome from "./Welcome";
 import AuthPage from "./AuthPage";
 import Otp from "./Otp";
 import ForgotPassword from "./ForgotPassword";
 import RegisterProvider from "./RegisterProvider";
+import ProviderPending from "./ProviderPending";
+import Forbidden from "./Forbidden";
 import ClientHome from "./ClientHome";
 import NewMission from "./NewMission";
 import MyRequests from "./MyRequests";
@@ -39,10 +42,15 @@ const pages: Record<string, { Page: () => React.JSX.Element; entry: Entry }> = {
   AuthPageRegister: { Page: AuthPage, entry: { pathname: "/inscription" } },
   Otp: {
     Page: Otp,
-    entry: { pathname: "/verification", state: { email: "test@example.com", codeSent: true } },
+    entry: {
+      pathname: "/verification",
+      state: { email: "test@example.com", password: "Motdepasse!123", codeSent: true },
+    },
   },
   ForgotPassword: { Page: ForgotPassword, entry: { pathname: "/mot-de-passe-oublie" } },
   RegisterProvider: { Page: RegisterProvider, entry: { pathname: "/inscription-prestataire" } },
+  ProviderPending: { Page: ProviderPending, entry: { pathname: "/compte-en-attente" } },
+  Forbidden: { Page: Forbidden, entry: { pathname: "/403" } },
   ClientHome: { Page: ClientHome, entry: { pathname: "/accueil" } },
   NewMission: { Page: NewMission, entry: { pathname: "/nouvelle-mission" } },
   MyRequests: { Page: MyRequests, entry: { pathname: "/mes-demandes" } },
@@ -77,7 +85,9 @@ describe("fumée : chaque page se rend sans erreur", () => {
     it(name, () => {
       const html = renderToString(
         <MemoryRouter initialEntries={[entry]}>
-          <Page />
+          <AuthProvider>
+            <Page />
+          </AuthProvider>
         </MemoryRouter>
       );
       expect(html.length).toBeGreaterThan(0);

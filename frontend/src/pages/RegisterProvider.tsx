@@ -1,21 +1,27 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, FileUp, IdCard } from "lucide-react";
+import { ArrowLeft, Clock } from "lucide-react";
 import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 import logo from "../assets/logo.png";
-import { apiFetch, ApiError } from "../lib/api";
+import { api, ApiError } from "../api/client";
+import type { components } from "../api/schema";
+
+type ProviderKind = components["schemas"]["RegisterInput"]["kind"];
+
+const KINDS: { value: NonNullable<ProviderKind>; label: string }[] = [
+  { value: "livreur", label: "Livreur" },
+  { value: "prestataire", label: "Prestataire de services" },
+  { value: "gardien", label: "Gardien" },
+];
 
 type RegisterState = {
-  fullName: string;
   pseudo: string;
   email: string;
   phone: string;
   consent: boolean;
 };
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024;
-const ACCEPTED_TYPES = ["image/jpeg", "image/png", "application/pdf"];
 const MIN_PASSWORD_LENGTH = 10;
 
 export default function RegisterProvider() {
@@ -23,14 +29,11 @@ export default function RegisterProvider() {
   const location = useLocation();
   const data = location.state as RegisterState | null;
 
-  const [fullName, setFullName] = useState(data?.fullName ?? "");
-  const [zone, setZone] = useState("");
+  const [kind, setKind] = useState<NonNullable<ProviderKind>>("prestataire");
   const [phone, setPhone] = useState<string | undefined>(data?.phone || undefined);
   const [password, setPassword] = useState("");
-  const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
 
   if (!data) {
     return (
@@ -43,35 +46,10 @@ export default function RegisterProvider() {
     );
   }
 
-  function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const selected = e.target.files?.[0] ?? null;
-    setError(null);
-
-    if (!selected) {
-      setFile(null);
-      return;
-    }
-    if (!ACCEPTED_TYPES.includes(selected.type)) {
-      setFile(null);
-      setError("Format non accepté. Joignez une image (JPG, PNG) ou un PDF.");
-      return;
-    }
-    if (selected.size > MAX_FILE_SIZE) {
-      setFile(null);
-      setError("Fichier trop volumineux. Taille maximale : 5 Mo.");
-      return;
-    }
-    setFile(selected);
-  }
-
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (!zone.trim()) {
-      setError("Indiquez votre zone d'intervention.");
-      return;
-    }
     if (!phone || !isValidPhoneNumber(phone)) {
       setError("Numéro de téléphone invalide. Vérifiez le pays et le numéro.");
       return;
@@ -80,29 +58,27 @@ export default function RegisterProvider() {
       setError(`Le mot de passe doit contenir au moins ${MIN_PASSWORD_LENGTH} caractères.`);
       return;
     }
-    if (!file) {
-      setError("Joignez votre pièce d'identité.");
-      return;
-    }
-
-    const formData = new FormData();
-    formData.append("full_name", fullName);
-    formData.append("pseudo", data!.pseudo);
-    formData.append("email", data!.email);
-    formData.append("phone", phone);
-    formData.append("password", password);
-    formData.append("role", "intervenant");
-    formData.append("consent", String(data!.consent));
-    formData.append("zone", zone.trim());
-    formData.append("document", file);
 
     setLoading(true);
     try {
-      await apiFetch("/auth/register", { method: "POST", formData });
-      navigate("/verification", { state: { email: data!.email, codeSent: true } });
+      // Contrat RegisterInput en JSON : `kind` = sous-type d'intervenant.
+      // La pièce d'identité et la zone n'ont pas d'endpoint dédié —
+      // elles sont demandées au back-office lors de la validation (F1).
+      await api.post("/auth/register", {
+        body: {
+          pseudo: data!.pseudo,
+          email: data!.email,
+          phone,
+          password,
+          role: "intervenant",
+          kind,
+          consent: true,
+        },
+      });
+      navigate("/connexion", { state: { registered: true } });
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) {
-        setError("Certaines informations sont invalides. Vérifiez le formulaire et la pièce jointe.");
+        setError("Certaines informations sont invalides. Vérifiez le formulaire.");
       } else if (err instanceof ApiError && err.status === 429) {
         setError("Trop de tentatives. Réessayez dans quelques minutes.");
       } else {
@@ -159,21 +135,32 @@ export default function RegisterProvider() {
 
       <form onSubmit={handleSubmit} className="mt-6 flex flex-1 flex-col gap-4 md:gap-5 lg:grid lg:grid-cols-2">
         <label className="flex flex-col font-instrument text-sm font-medium text-[#0F172A]">
-          Nom complet
-          <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} required />
+          Pseudonyme
+          <input type="text" value={data!.pseudo} readOnly className={`${inputClass} bg-[#F8FAFC]`} />
         </label>
 
-        <label className="flex flex-col font-instrument text-sm font-medium text-[#0F172A]">
-          Zone d'intervention
-          <input
-            type="text"
-            value={zone}
-            onChange={(e) => setZone(e.target.value)}
-            placeholder="Ex. : Lomé, Bè, Agoè"
-            className={inputClass}
-            required
-          />
-        </label>
+        <fieldset className="flex flex-col font-instrument text-sm font-medium text-[#0F172A]">
+          <legend className="font-instrument text-sm font-medium text-[#0F172A]">
+            Votre activité
+          </legend>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {KINDS.map((k) => (
+              <button
+                key={k.value}
+                type="button"
+                onClick={() => setKind(k.value)}
+                aria-pressed={kind === k.value}
+                className={`min-h-[44px] rounded-xl border px-4 text-sm font-medium transition-colors ${
+                  kind === k.value
+                    ? "border-[#9A4B2B] bg-[#FFF1EC] text-[#9A4B2B]"
+                    : "border-[#E2E8F0] bg-white text-[#0F172A]"
+                }`}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
 
         <div className="flex flex-col font-instrument text-sm font-medium text-[#0F172A]">
           Téléphone
@@ -197,40 +184,12 @@ export default function RegisterProvider() {
           <span className="mt-1 text-xs font-normal text-[#64748B]">{MIN_PASSWORD_LENGTH} caractères minimum.</span>
         </label>
 
-        <div className="flex flex-col font-instrument text-sm font-medium text-[#0F172A] lg:col-span-2">
-          Pièce d'identité (CNI ou Passeport)
-          <div className="mt-1 flex flex-col gap-2">
-            {file && (
-              <div className="flex items-center gap-3 rounded-xl border border-[#BFDBFE] bg-[#EFF6FF] p-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white text-[#1E40AF]">
-                  <IdCard size={20} aria-hidden="true" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-[#1E40AF]">{file.name}</p>
-                  <p className="text-xs font-normal text-[#64748B]">Pièce jointe, prête pour validation</p>
-                </div>
-                <CheckCircle2 size={22} className="shrink-0 text-[#047857]" aria-label="Pièce jointe" />
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => fileInput.current?.click()}
-              className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-[#CBD5E1] bg-white text-sm font-medium text-[#0F172A]"
-            >
-              <FileUp size={18} aria-hidden="true" />
-              {file ? "Remplacer le document" : "Ajouter le document"}
-            </button>
-
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/jpeg,image/png,application/pdf"
-              className="hidden"
-              onChange={handleFile}
-            />
-          </div>
-          <span className="mt-1 text-xs font-normal text-[#64748B]">JPG, PNG ou PDF, 5 Mo maximum.</span>
+        <div className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 lg:col-span-2">
+          <Clock size={18} className="mt-0.5 shrink-0 text-[#9A4B2B]" aria-hidden="true" />
+          <p className="text-sm leading-relaxed text-[#64748B] font-instrument">
+            Après l'envoi, un responsable vérifie votre dossier avant activation.
+            Votre compte restera en attente jusqu'à sa validation.
+          </p>
         </div>
 
         {error && (
