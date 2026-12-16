@@ -111,6 +111,34 @@ docker compose exec api vendor/bin/phpstan analyse --memory-limit=1G  # Larastan
 > `php artisan test` n'existe pas dans ce projet : Pest s'appelle via
 > `vendor/bin/pest` directement.
 
+### Développer le front
+
+Deux façons de faire tourner la PWA :
+
+- **Contre l'API Docker (recommandé)** : `docker compose up -d` puis
+  `cd frontend && npm run dev` → http://localhost:5173. Le proxy Vite
+  `/api` et `/app` (WebSocket) pointe vers `http://localhost:8080`,
+  donc pas de CORS. Le code OTP se lit avec `scripts/otp.sh`
+  (Git Bash) ou `scripts/otp.ps1` (PowerShell) — il n'est journalisé
+  qu'en `APP_ENV=local`, jamais en production.
+- **Image Docker** : après toute modification de `frontend/`,
+  reconstruire avec `scripts/rebuild-front.sh` (Git Bash) ou
+  `scripts/rebuild-front.ps1` (PowerShell) — équivalent à
+  `docker compose up -d --build nginx && docker compose restart waf`
+  (le WAF résout l'upstream nginx une seule fois au démarrage).
+
+Qualité front : `cd frontend && npm ci && npm run lint &&
+npm run typecheck && npm test && npm run build`. Les types API sont
+régénérés depuis `docs/api/openapi.yaml` avec `npm run api:types`.
+
+**Service worker** : en dev, aucun SW n'est enregistré (les modules
+Vite et le proxy API ne doivent pas être interceptés) et un SW
+résiduel est désinscrit au démarrage. Si une ancienne version de la
+PWA reste affichée en prod : Edge → `edge://serviceworker-internals`
+ou Paramètres → Application → Stockage → « Effacer les données du
+site ». Le script `scripts/smoke-auth.sh` rejoue le parcours
+d'inscription/connexion OTP contre `http://localhost:8080`.
+
 ### Recette et contrats
 
 ```bash
