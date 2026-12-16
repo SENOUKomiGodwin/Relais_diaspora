@@ -5,6 +5,7 @@ import PhoneInput, { isValidPhoneNumber } from "react-phone-number-input";
 import "react-phone-number-input/style.css";
 import logo from "../assets/logo.png";
 import { api, ApiError } from "../api/client";
+import { fieldMessage, validationErrors } from "../api/errors";
 import type { components } from "../api/schema";
 
 type ProviderKind = components["schemas"]["RegisterInput"]["kind"];
@@ -24,6 +25,11 @@ type RegisterState = {
 
 const MIN_PASSWORD_LENGTH = 10;
 
+function FieldError({ message }: { message: string | null }) {
+  if (!message) return null;
+  return <p className="mt-1 text-xs font-normal text-[#B91C1C] font-instrument">{message}</p>;
+}
+
 export default function RegisterProvider() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -33,6 +39,7 @@ export default function RegisterProvider() {
   const [phone, setPhone] = useState<string | undefined>(data?.phone || undefined);
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string[]> | null>(null);
   const [loading, setLoading] = useState(false);
 
   if (!data) {
@@ -49,6 +56,7 @@ export default function RegisterProvider() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setFieldErrors(null);
 
     if (!phone || !isValidPhoneNumber(phone)) {
       setError("Numéro de téléphone invalide. Vérifiez le pays et le numéro.");
@@ -77,10 +85,13 @@ export default function RegisterProvider() {
       });
       navigate("/connexion", { state: { registered: true } });
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422) {
-        setError("Certaines informations sont invalides. Vérifiez le formulaire.");
+      const fieldErrs = validationErrors(err);
+      if (fieldErrs) {
+        setFieldErrors(fieldErrs);
       } else if (err instanceof ApiError && err.status === 429) {
-        setError("Trop de tentatives. Réessayez dans quelques minutes.");
+        setError("Trop de tentatives. Attendez quelques minutes avant de réessayer.");
+      } else if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
+        setError("Serveur injoignable. Vérifiez votre connexion et réessayez.");
       } else {
         setError("Inscription impossible. Réessayez plus tard.");
       }
@@ -137,6 +148,7 @@ export default function RegisterProvider() {
         <label className="flex flex-col font-instrument text-sm font-medium text-[#0F172A]">
           Pseudonyme
           <input type="text" value={data!.pseudo} readOnly className={`${inputClass} bg-[#F8FAFC]`} />
+          <FieldError message={fieldMessage(fieldErrors?.pseudo)} />
         </label>
 
         <fieldset className="flex flex-col font-instrument text-sm font-medium text-[#0F172A]">
@@ -167,6 +179,7 @@ export default function RegisterProvider() {
           <div className="phone-field">
             <PhoneInput international defaultCountry="TG" value={phone} onChange={setPhone} placeholder="Numéro de téléphone" />
           </div>
+          <FieldError message={fieldMessage(fieldErrors?.phone)} />
         </div>
 
         <label className="flex flex-col font-instrument text-sm font-medium text-[#0F172A]">
@@ -182,6 +195,7 @@ export default function RegisterProvider() {
             required
           />
           <span className="mt-1 text-xs font-normal text-[#64748B]">{MIN_PASSWORD_LENGTH} caractères minimum.</span>
+          <FieldError message={fieldMessage(fieldErrors?.password)} />
         </label>
 
         <div className="flex items-start gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 lg:col-span-2">
@@ -195,6 +209,11 @@ export default function RegisterProvider() {
         {error && (
           <p role="alert" className="text-sm text-[#B91C1C] font-instrument lg:col-span-2">
             {error}
+          </p>
+        )}
+        {fieldErrors?.kind && (
+          <p role="alert" className="text-sm text-[#B91C1C] font-instrument lg:col-span-2">
+            {fieldMessage(fieldErrors.kind)}
           </p>
         )}
 

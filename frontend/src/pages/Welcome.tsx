@@ -22,7 +22,9 @@ export default function Welcome() {
         body: { email, password },
       });
       if ("otp_sent" in res.data && res.data.otp_sent) {
-        navigate("/verification", { state: { email, password, mode: "login" } });
+        navigate("/verification", {
+          state: { email, password, mode: "login", expiresIn: res.data.expires_in },
+        });
       } else {
         setError("Réponse inattendue du serveur. Réessayez.");
       }

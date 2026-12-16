@@ -11,7 +11,13 @@ const RESEND_DELAY = 42;
 
 // `password` est requis pour le login en deux temps : le 2e appel
 // /auth/login rejoue {email, password, otp} et renvoie le jeton.
-type OtpState = { email?: string; password?: string; codeSent?: boolean } | null;
+// `expiresIn` vient de la réponse réelle de l'étape 1 (secondes).
+type OtpState = {
+  email?: string;
+  password?: string;
+  codeSent?: boolean;
+  expiresIn?: number;
+} | null;
 
 export default function Otp() {
   const navigate = useNavigate();
@@ -24,9 +30,15 @@ export default function Otp() {
   const [digits, setDigits] = useState<string[]>(Array(CODE_LENGTH).fill(""));
   const [seconds, setSeconds] = useState(RESEND_DELAY);
   const [error, setError] = useState<string | null>(null);
-  // Le message d'envoi n'apparaît que si l'inscription a bien envoyé le code
+  // Durée de validité réelle annoncée par l'API (expires_in, en secondes)
+  const [expiresIn, setExpiresIn] = useState<number | undefined>(state?.expiresIn);
+  // Le message d'envoi n'apparaît que si l'étape 1 a réellement réussi
   const [info, setInfo] = useState<string | null>(
-    state?.codeSent ? "Code envoyé avec succès. Valable 10 minutes." : null
+    state?.codeSent
+      ? expiresIn
+        ? `Code envoyé. Valable ${Math.max(1, Math.round(expiresIn / 60))} minute${Math.round(expiresIn / 60) > 1 ? "s" : ""}.`
+        : "Code envoyé."
+      : null
   );
   const [loading, setLoading] = useState(false);
   const inputs = useRef<(HTMLInputElement | null)[]>([]);
@@ -102,14 +114,24 @@ export default function Otp() {
     try {
       // Pas d'endpoint de renvoi dédié : on relance l'étape 1,
       // qui ré-émet un OTP (même contrat que la première connexion).
-      await api.post("/auth/login", {
+      // Les identifiants restent en mémoire (location.state), jamais
+      // écrits dans un stockage persistant.
+      const res = await api.post("/auth/login", {
         body: { email, password },
       });
+      const newExpires = "expires_in" in res.data ? res.data.expires_in : undefined;
+      setExpiresIn(newExpires);
       setSeconds(RESEND_DELAY);
-      setInfo("Nouveau code envoyé.");
+      setInfo(
+        newExpires
+          ? `Nouveau code envoyé. Valable ${Math.max(1, Math.round(newExpires / 60))} minute${Math.round(newExpires / 60) > 1 ? "s" : ""}.`
+          : "Nouveau code envoyé."
+      );
     } catch (err) {
       if (err instanceof ApiError && err.status === 429) {
-        setError("Trop de demandes. Réessayez plus tard.");
+        setError("Trop de demandes. Attendez quelques minutes avant de réessayer.");
+      } else if (err instanceof ApiError && (err.status === 0 || err.status >= 500)) {
+        setError("Serveur injoignable. Réessayez plus tard.");
       } else {
         setError("Renvoi impossible. Réessayez plus tard.");
       }
@@ -166,8 +188,9 @@ export default function Otp() {
 
         {import.meta.env.DEV && (
           <p className="mt-4 rounded-xl bg-[#FFF7ED] p-3 text-xs text-[#9A3412] font-instrument">
-            Développement : le code OTP est journalisé par l'API —{" "}
-            <code>docker compose logs api</code>
+            Développement : le code OTP est journalisé par l'API — lancez{" "}
+            <code>scripts/otp.sh</code> (Git Bash) ou{" "}
+            <code>scripts/otp.ps1</code> (PowerShell) depuis la racine du dépôt.
           </p>
         )}
 
