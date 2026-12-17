@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * La clé primaire est `user_id` : pas de colonne `id`.
  *
  * @property string $user_id
+ * @property ProviderKind $kind
  * @property ProviderValidationStatus $validation_status
  */
 #[Fillable([
