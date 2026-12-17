@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Domains\Payment\Domain\PaymentStatus;
 use App\Domains\Requests\Domain\MissionStatus;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Collection;
@@ -9,6 +10,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 
 /**
@@ -36,6 +38,7 @@ use Illuminate\Support\Carbon;
  * @property-read User $provider
  * @property-read Collection<int, MissionStep> $steps
  * @property-read Collection<int, Message> $messages
+ * @property-read Payment|null $activePayment
  */
 #[Fillable([
     'request_id',
@@ -94,6 +97,24 @@ class Mission extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(Message::class, 'mission_id');
+    }
+
+    /**
+     * Paiement ACTIF de la mission (même définition que
+     * `InitiatePayment::ensureNoActivePayment` : tout statut sauf
+     * `echoue`/`rembourse`). Index unique partiel en base : au plus
+     * un seul paiement actif par mission.
+     *
+     * @return HasOne<Payment, $this>
+     */
+    public function activePayment(): HasOne
+    {
+        return $this->hasOne(Payment::class, 'mission_id')
+            ->whereNotIn('status', [
+                PaymentStatus::Echoue->value,
+                PaymentStatus::Rembourse->value,
+            ])
+            ->latest('created_at');
     }
 
     /** Vrai si `$user` est l'un des deux participants de la mission. */

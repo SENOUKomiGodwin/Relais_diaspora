@@ -28,6 +28,9 @@ class MissionResource extends JsonResource
             'request' => new RequestResource($this->whenLoaded('request')),
             'offer' => new OfferResource($this->whenLoaded('offer')),
             'steps' => MissionStepResource::collection($this->whenLoaded('steps')),
+            'payment' => $mission->activePayment === null
+                ? null
+                : new MissionPaymentResource($mission->activePayment),
             'created_at' => $mission->created_at?->toIso8601String(),
         ];
     }
