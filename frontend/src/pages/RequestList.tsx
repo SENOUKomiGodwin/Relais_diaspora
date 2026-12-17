@@ -1,58 +1,71 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, ShoppingCart, MapPin, House } from "lucide-react";
+import { MapPin, ChevronLeft, ChevronRight, ShoppingCart, Hammer, House, Wrench } from "lucide-react";
+import { api, ApiError } from "../api/client";
+import {
+  isOpen,
+  pageOf,
+  REQUEST_TYPE_LABELS,
+  REQUEST_TYPES,
+  formatDateFr,
+  formatXof,
+  type Request,
+  type RequestType,
+} from "../lib/demandes";
 
-type Filter = "Toutes" | "Moins chères";
+type TypeFilter = RequestType | "tous";
 
-type Request = {
-  id: string;
-  type: "course" | "maison";
-  title: string;
-  description: string;
-  location: string;
-  amount: number;
-  deadline: string;
+const TYPE_ICONS: Record<RequestType, typeof ShoppingCart> = {
+  course: ShoppingCart,
+  service: Wrench,
+  maison: House,
+  construction: Hammer,
 };
 
-// Données de démonstration, remplacées par GET /api/v1/requests à l'étape suivante
-const requests: Request[] = [
-  {
-    id: "1",
-    type: "course",
-    title: "Courses pour la famille",
-    description: "Acheter des produits alimentaires et les livrer à domicile.",
-    location: "Lomé · Adidogomé",
-    amount: 25000,
-    deadline: "Sous 24 h",
-  },
-  {
-    id: "2",
-    type: "maison",
-    title: "Entretien de maison",
-    description: "Nettoyer la cour et les pièces de la maison familiale.",
-    location: "Lomé · Bè",
-    amount: 40000,
-    deadline: "Sous 3 jours",
-  },
-];
-
-const icons = { course: ShoppingCart, maison: House };
-
-// « Proches » est retiré : il faudrait une distance renvoyée par l'API pour le trier
-const filters: Filter[] = ["Toutes", "Moins chères"];
-
-function formatFcfa(value: number) {
-  return `${value.toLocaleString("fr-FR").replace(/\s/g, " ")} FCFA`;
-}
-
 export default function RequestList() {
-  const [filter, setFilter] = useState<Filter>("Toutes");
-  const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>("tous");
+  const [page, setPage] = useState(1);
+  const [requests, setRequests] = useState<Request[]>([]);
+  const [lastPage, setLastPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  // Copie avant tri pour ne pas modifier le tableau d'origine
-  const visible = requests
-    .filter((r) => r.title.toLowerCase().includes(query.trim().toLowerCase()))
-    .sort((a, b) => (filter === "Moins chères" ? a.amount - b.amount : 0));
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const { data } = await api.get("/requests", {
+        query: {
+          page,
+          status: "publiee",
+          type: typeFilter === "tous" ? undefined : typeFilter,
+        },
+      });
+      const paged = pageOf<Request>(data);
+      // File « demandes ouvertes » : une demande déjà attribuée
+      // entre-temps est masquée plutôt qu'affichée à tort.
+      setRequests(paged.items.filter(isOpen));
+      setLastPage(paged.lastPage);
+      setTotal(paged.total);
+    } catch (err) {
+      setError(
+        err instanceof ApiError && err.status === 403
+          ? "Votre compte intervenant n'est pas encore validé."
+          : err instanceof ApiError
+            ? err.message
+            : "Impossible de charger les demandes.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [page, typeFilter]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const totalPages = Math.max(1, lastPage);
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-white md:max-w-3xl lg:max-w-5xl">
@@ -64,63 +77,75 @@ export default function RequestList() {
           Demandes disponibles
         </h1>
 
-        <label className="mt-6 flex min-h-[48px] items-center gap-3 rounded-xl border border-[#E2E8F0] bg-white px-4">
-          <Search size={18} className="text-[#0F172A]" aria-hidden="true" />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Rechercher une mission"
-            className="flex-1 bg-transparent font-instrument text-[#0F172A] placeholder:text-[#94A3B8] focus:outline-none"
-          />
-        </label>
-
-        <div className="mt-4 flex gap-2" role="tablist" aria-label="Trier les demandes">
-          {filters.map((f) => {
-            const active = filter === f;
-            return (
-              <button
-                key={f}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setFilter(f)}
-                className={`min-h-[40px] rounded-full border px-4 text-sm font-medium font-instrument transition-colors ${
-                  active
-                    ? "border-[#9A4B2B] bg-[#9A4B2B] text-white"
-                    : "border-[#9A4B2B] bg-white text-[#9A4B2B]"
-                }`}
-              >
-                {f}
-              </button>
-            );
-          })}
+        <div className="mt-6 flex flex-wrap gap-2" role="group" aria-label="Filtrer par type de demande">
+          {(["tous", ...REQUEST_TYPES] as TypeFilter[]).map((t) => (
+            <button
+              key={t}
+              type="button"
+              aria-pressed={typeFilter === t}
+              onClick={() => {
+                setTypeFilter(t);
+                setPage(1);
+              }}
+              className={`min-h-[40px] rounded-full border px-4 text-sm font-medium font-instrument transition-colors ${
+                typeFilter === t
+                  ? "border-[#9A4B2B] bg-[#9A4B2B] text-white"
+                  : "border-[#9A4B2B] bg-white text-[#9A4B2B]"
+              }`}
+            >
+              {t === "tous" ? "Toutes" : REQUEST_TYPE_LABELS[t]}
+            </button>
+          ))}
         </div>
 
-        <p className="mt-4 text-sm text-[#64748B] font-instrument">
-          {visible.length} missions à découvrir
-        </p>
+        <div aria-live="polite">
+          {error && (
+            <p role="alert" className="mt-6 text-sm text-[#B91C1C] font-instrument">
+              {error}
+            </p>
+          )}
+          {loading && <p className="mt-6 text-sm text-[#64748B] font-instrument">Chargement…</p>}
+          {!loading && !error && requests.length === 0 && (
+            <p className="mt-6 text-sm text-[#64748B] font-instrument">
+              Aucune demande ouverte pour le moment.
+            </p>
+          )}
+          {!loading && !error && requests.length > 0 && (
+            <p className="mt-4 text-sm text-[#64748B] font-instrument">
+              {total} demande{total > 1 ? "s" : ""} à découvrir
+            </p>
+          )}
+        </div>
 
         <ul className="mt-3 flex flex-col gap-4 md:grid md:grid-cols-2 md:gap-5 xl:grid-cols-3">
-          {visible.map((r) => {
-            const Icon = icons[r.type];
+          {requests.map((r) => {
+            const type = r.type ?? "course";
+            const Icon = TYPE_ICONS[type];
             return (
               <li key={r.id} className="rounded-2xl bg-[#9A4B2B] p-5 text-white shadow-md">
                 <div className="flex items-center gap-2">
                   <Icon size={18} aria-hidden="true" />
-                  <h2 className="font-jakarta text-base font-semibold">{r.title}</h2>
+                  <h2 className="font-jakarta text-base font-semibold">
+                    {REQUEST_TYPE_LABELS[type]} · {r.title}
+                  </h2>
                 </div>
                 <p className="mt-2 text-sm text-white/90 font-instrument">{r.description}</p>
                 <p className="mt-2 flex items-center gap-1 text-xs text-white/90 font-instrument">
                   <MapPin size={14} aria-hidden="true" />
-                  {r.location}
+                  {r.location_public}
                 </p>
-                <p className="mt-3 text-right text-xs text-white/90 font-instrument">{r.deadline}</p>
-                <div className="mt-2 flex items-center justify-between">
-                  <span className="font-jakarta text-base font-semibold">{formatFcfa(r.amount)}</span>
+                <div className="mt-3 flex items-center justify-between">
+                  <span className="font-jakarta text-base font-semibold">
+                    {formatXof(r.budget_max_xof)}
+                  </span>
+                  <span className="text-xs text-white/90 font-instrument">
+                    {r.deadline_at ? `Avant le ${formatDateFr(r.deadline_at)}` : formatDateFr(r.created_at)}
+                  </span>
+                </div>
+                <div className="mt-3 flex justify-end">
                   <Link
                     to={`/demande/${r.id}`}
-                    className="flex min-h-[40px] items-center rounded-xl bg-[#0F172A] px-5 py-2 text-sm font-medium text-white font-instrument"
+                    className="flex min-h-[44px] items-center rounded-xl bg-[#0F172A] px-5 py-2 text-sm font-medium text-white font-instrument"
                   >
                     Voir détail
                   </Link>
@@ -129,6 +154,30 @@ export default function RequestList() {
             );
           })}
         </ul>
+
+        {totalPages > 1 && (
+          <nav aria-label="Pagination" className="mt-6 flex items-center justify-center gap-4">
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              disabled={page <= 1}
+              className="flex min-h-[44px] items-center gap-1 rounded-xl border border-[#E2E8F0] px-4 text-sm font-medium text-[#0F172A] font-instrument disabled:opacity-40"
+            >
+              <ChevronLeft size={16} aria-hidden="true" /> Précédent
+            </button>
+            <span className="text-sm text-[#64748B] font-instrument">
+              Page {page} / {totalPages}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+              disabled={page >= totalPages}
+              className="flex min-h-[44px] items-center gap-1 rounded-xl border border-[#E2E8F0] px-4 text-sm font-medium text-[#0F172A] font-instrument disabled:opacity-40"
+            >
+              Suivant <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </nav>
+        )}
       </div>
     </main>
   );

@@ -55,14 +55,56 @@ export default function App() {
               </RequireAuth>
             }
           >
-            <Route path="/accueil" element={<ClientHome />} />
-            <Route path="/nouvelle-mission" element={<NewMission />} />
-            <Route path="/mes-demandes" element={<MyRequests />} />
+            <Route
+              path="/accueil"
+              element={
+                <RequireRole roles={["client", "intervenant"]}>
+                  <ClientHome />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/nouvelle-mission"
+              element={
+                <RequireRole roles={["client"]}>
+                  <NewMission />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/mes-demandes"
+              element={
+                <RequireRole roles={["client"]}>
+                  <MyRequests />
+                </RequireRole>
+              }
+            />
             <Route path="/missions/:id" element={<MissionDetail />} />
             <Route path="/chantiers/:id" element={<ConstructionTracking />} />
-            <Route path="/liste-demande/:id" element={<RequestList />} />
-            <Route path="/demande/:id" element={<RequestDetail />} />
-            <Route path="/demande/:id/offres" element={<MakeOffer />} />
+            <Route
+              path="/demandes"
+              element={
+                <RequireRole roles={["intervenant"]}>
+                  <RequestList />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/demande/:id"
+              element={
+                <RequireRole roles={["client", "intervenant"]}>
+                  <RequestDetail />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/demande/:id/offres"
+              element={
+                <RequireRole roles={["intervenant"]}>
+                  <MakeOffer />
+                </RequireRole>
+              }
+            />
             <Route path="/mission-offline/:id" element={<OfflineMissions />} />
             <Route path="/portefeuille" element={<Wallet />} />
             <Route path="/notifications" element={<Notifications />} />
