@@ -56,7 +56,7 @@ const pages: Record<string, { Page: () => React.JSX.Element; entry: Entry }> = {
   MyRequests: { Page: MyRequests, entry: { pathname: "/mes-demandes" } },
   MissionDetail: { Page: MissionDetail, entry: DETAIL },
   ConstructionTracking: { Page: ConstructionTracking, entry: { pathname: "/chantiers/1" } },
-  RequestList: { Page: RequestList, entry: { pathname: "/liste-demande/1" } },
+  RequestList: { Page: RequestList, entry: { pathname: "/demandes" } },
   RequestDetail: { Page: RequestDetail, entry: { pathname: "/demande/1" } },
   MakeOffer: { Page: MakeOffer, entry: { pathname: "/demande/1/offres" } },
   OfflineMissions: { Page: OfflineMissions, entry: { pathname: "/mission-offline/1" } },

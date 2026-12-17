@@ -107,6 +107,8 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 export type CallOptions<P extends ApiPath, M extends HttpMethod> = {
   /** Paramètres de chemin pour les routes `/x/{id}` — clés sans accolades. */
   params?: Record<string, string>;
+  /** Paramètres de requête (`?type=…&page=…`) — `undefined` et "" sont omis. */
+  query?: Record<string, string | number | undefined>;
   /** Corps JSON typé par le schéma OpenAPI de la route. */
   body?: RequestJson<Operation<P, M>>;
   headers?: Record<string, string>;
@@ -158,9 +160,19 @@ export async function call<P extends ApiPath, M extends HttpMethod>(
     body = JSON.stringify(options.body);
   }
 
+  let url = `${BASE_URL}${resolvePath(path, options.params)}`;
+  if (options.query) {
+    const qs = new URLSearchParams();
+    for (const [key, value] of Object.entries(options.query)) {
+      if (value !== undefined && value !== "") qs.set(key, String(value));
+    }
+    const suffix = qs.toString();
+    if (suffix) url += `?${suffix}`;
+  }
+
   let response: Response;
   try {
-    response = await fetch(`${BASE_URL}${resolvePath(path, options.params)}`, {
+    response = await fetch(url, {
       method: method.toUpperCase(),
       headers,
       body,
