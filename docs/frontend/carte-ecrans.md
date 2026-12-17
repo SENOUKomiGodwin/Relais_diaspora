@@ -27,34 +27,34 @@ mission/chat/paiement · **F3** = back-office/appel/PWA hors connexion ·
 
 | Fichier | Route | Rôle | Endpoints nécessaires | État | Phase | Écarts |
 |---|---|---|---|---|---|---|
-| `ClientHome.tsx` | `/accueil` | client, intervenant | `GET /missions` (client : missions en cours) ; `GET /requests` (intervenant : demandes ouvertes) | données factices | F1b | Accueil unique pour les deux rôles — prévoir variantes ou redirection par rôle |
-| `NewMission.tsx` | `/nouvelle-mission` | client | `POST /requests` (+ `POST /me/chat-policy/accept` avant 1er message) | données factices | F1b | — |
-| `MyRequests.tsx` | `/mes-demandes` | client | `GET /requests` (liste du client) | données factices | F1b | — |
+| `ClientHome.tsx` | `/accueil` | client, intervenant | `GET /requests` (client : ses demandes ; intervenant : ouvertes) ; `GET /missions` (aperçu) | branché | F1b | Accueil par rôle : raccourcis + aperçu des dernières demandes |
+| `NewMission.tsx` | `/nouvelle-mission` | client | `POST /requests` (4 types, un schéma chacun) | branché | F1b | `address_private` obligatoire pour `maison`, affichée à l'intervenant seulement après acceptation d'offre ; `POST /me/chat-policy/accept` ne concerne QUE l'envoi de messages (428), pas la publication |
+| `MyRequests.tsx` | `/mes-demandes` | client | `GET /requests` (filtres `type`, `status`, pagination) ; `POST /requests/{id}/cancel` via détail | branché | F1b | — |
 
 ## Pages métier — intervenant / mission
 
 | Fichier | Route | Rôle | Endpoints nécessaires | État | Phase | Écarts |
 |---|---|---|---|---|---|---|
-| `RequestList.tsx` | `/liste-demande/:id` | intervenant | `GET /requests` (demandes ouvertes) ; `GET /requests/{id}/offers` | données factices | F1b | — |
-| `RequestDetail.tsx` | `/demande/:id` | intervenant | `GET /requests/{id}` | données factices | F1b | — |
-| `MakeOffer.tsx` | `/demande/:id/offres` | intervenant | `POST /requests/{id}/offers` ; `GET /requests/{id}` | données factices | F1b | — |
-| `MissionDetail.tsx` | `/missions/:id` | client, intervenant | `GET /missions/{id}` ; `POST /missions/{id}/cancel` | données factices | F2 | — |
-| `ConstructionTracking.tsx` | `/chantiers/:id` | client | `GET /missions/{id}/steps` | données factices | F2 | — |
-| `MissionChat.tsx` | `/missions/:id/chat` | client, intervenant | `GET /missions/{id}/messages` ; `POST /missions/{id}/messages` ; `POST /me/chat-policy/accept` ; WebSocket `/app` (canal `mission.{id}`) | données factices | F2 | Politique anti-contournement : accepter avant le 1er message (428) ; masquer `warnings` |
+| `RequestList.tsx` | `/demandes` | intervenant | `GET /requests` (demandes `publiee`, filtre `type`) | branché | F1b | `address_private` jamais affichée avant attribution |
+| `RequestDetail.tsx` | `/demande/:id` | client, intervenant | `GET /requests/{id}` ; `GET /requests/{id}/offers` ; `POST /requests/{id}/offers/{offerId}/accept` ; `POST /requests/{id}/cancel` | branché | F1b | Étapes de la mission : `GET /missions/{id}` (pas de route `/steps`) ; offres vides = 200 liste vide |
+| `MakeOffer.tsx` | `/demande/:id/offres` | intervenant | `POST /requests/{id}/offers` ; `GET /requests/{id}` | branché | F1b | 409 (offre déjà déposée / demande fermée), 403, 422 plafond prix (course), 429 gérés |
+| `MissionDetail.tsx` | `/missions/:id` | client, intervenant | `GET /missions/{id}` (étapes incluses) ; `POST /missions/{id}/cancel` ; `POST /missions/{id}/delivery-code[/validate]` | données factices | F2 | — |
+| `ConstructionTracking.tsx` | — | client | `GET /missions/{id}` | données factices | F2 | **Pas une page séparée** : c'est l'affichage de `MissionDetail` pour une mission de type `construction` |
+| `MissionChat.tsx` | `/missions/:id/chat` | client, intervenant | `GET /missions/{id}/messages` ; `POST /missions/{id}/messages` ; `POST /me/chat-policy/accept` ; WebSocket `/app` (canal `mission.{id}`) | données factices | F2 | Politique anti-contournement : acceptée avant le 1er MESSAGE seulement (428) ; `warnings` masqués |
 | `AudioCall.tsx` | `/missions/:id/audio-call` | client, intervenant | `POST /missions/{id}/call-token` (jeton LiveKit) | données factices | F3 | Appel LiveKit réel à brancher |
-| `DeliveryValidation.tsx` | `/missions/:id/validation-livraison` | client, intervenant | `GET /missions/{id}/delivery-code` ; `POST /missions/{id}/delivery-code/validate` | données factices | F2 | — |
-| `OfflineMissions.tsx` | `/mission-offline/:id` | intervenant | file locale + `POST /missions/{id}/steps` à la reconnexion | données factices | F3 | Synchronisation hors connexion à concevoir |
+| `DeliveryValidation.tsx` | `/missions/:id/validation-livraison` | client, intervenant | `POST /missions/{id}/delivery-code` (le CLIENT génère, code affiché une seule fois) ; `POST /missions/{id}/delivery-code/validate` (l'intervenant valide) | données factices | F2 | Pas de `GET …/delivery-code` : le code n'est jamais relisible |
+| `OfflineMissions.tsx` | `/mission-offline/:id` | intervenant | `GET /missions` (lecture seule hors connexion) | données factices | F3 | Hors connexion = **lecture seule** des missions ; pas de file d'écriture ni de synchronisation |
 
 ## Pages paiement et compte
 
 | Fichier | Route | Rôle | Endpoints nécessaires | État | Phase | Écarts |
 |---|---|---|---|---|---|---|
-| `Wallet.tsx` | `/portefeuille` | client, intervenant | `GET /payments` | données factices | F2 | — |
+| `Wallet.tsx` | `/portefeuille` | client, intervenant | **hors périmètre** : pas de `GET /payments` (liste) dans le contrat | données factices | S | Page à retirer ou à refondre quand un endpoint de liste existera |
 | `Payment.tsx` | `/missions/:id/paiement` | client | `POST /payments` ; `POST /payments/{id}/otp` ; `POST /payments/{id}/confirm` | données factices | F2 | — |
 | `PaymentMethods.tsx` | `/moyen-de-paiement` | client | **aucun endpoint** (moyens de paiement non gérés par l'API) | données factices | S | Module S : PSP factice côté back |
 | `Receipt.tsx` | `/missions/:id/recu` | client, intervenant | `GET /payments/{id}/receipt` ou `GET /files/{id}` | données factices | F2 | — |
 | `ReportProblem.tsx` | `/missions/:id/report-problem` | client, intervenant | `POST /payments/{id}/dispute` (litige) ; pas de signalement générique | données factices | F2 | Endpoint « signaler un problème » hors paiement absent du contrat |
-| `Profile.tsx` | `/profil` | tous connectés | `GET /me` (absent : seuls `DELETE /me` et le `user` du login existent) ; `DELETE /me` (anonymisation) ; `POST /auth/logout` ✅ | partiel | F1b | `GET /me` inexistant — le front ne connaît que `{id, pseudo, role}` ; besoin API |
+| `Profile.tsx` | `/profil` | tous connectés | `GET /me` (pseudo, rôle, statut, `validation_status`, `kind`, `chat_policy_accepted`, `restricted_until` — **ni e-mail ni téléphone**) ; `DELETE /me` (anonymisation) ; `POST /auth/logout` ✅ | partiel | F1b | Le profil n'affiche que pseudo / rôle / statut — rien d'autre n'est exposé par `GET /me` |
 | `Notifications.tsx` | `/notifications` | tous | **aucun endpoint** de notifications | données factices | S | Module S non réalisé (ni table ni endpoint) |
 
 ## Pages back-office et divers
@@ -68,10 +68,15 @@ mission/chat/paiement · **F3** = back-office/appel/PWA hors connexion ·
 ## Synthèse
 
 - **Branchées (F1)** : Welcome (login), AuthPage, Otp, RegisterProvider + session/gardes.
-- ** Partielles** : ProviderPending (sonde 403), Profile (logout réel, reste fictif).
-- **Données factices** : 17 pages — à répartir entre **F1b** (demandes/offres),
-  **F2** (missions, chat, paiement, livraison), **F3** (back-office, appel, hors
-  connexion).
+- **Branchées (F1b)** : ClientHome, NewMission, MyRequests, RequestList,
+  RequestDetail, MakeOffer.
+- ** Partielles** : ProviderPending (sonde 403 — `GET /me` arrive avec B1),
+  Profile (logout réel, `GET /me` pour pseudo/rôle/statut).
+- **Données factices** : **21 pages** avant F1b (le décompte précédent de 17
+  oubliait `ForgotPassword`, `ConstructionTracking` et autres) — dont 6
+  branchées en F1b, **15 restantes** à répartir entre **F2** (missions,
+  chat, paiement, livraison), **F3** (back-office, appel, hors connexion)
+  et **S** (sans équivalent API).
 - **Sans équivalent API (module S)** : `ForgotPassword`, `PaymentMethods`,
   `Notifications`, fin du flux `ReportProblem` hors litige de paiement.
 - **2 pages ajoutées en F1** (non prévues dans les 27 d'origine) :
@@ -81,8 +86,10 @@ mission/chat/paiement · **F3** = back-office/appel/PWA hors connexion ·
 
 1. `PublicUser` n'expose ni `email`, ni `phone`, ni `validation_status` →
   impossible d'afficher le profil complet ou de détecter « en attente » sans
-  sonder `GET /requests` (403). Suggestion : `GET /me` + champ
-  `validation_status`.
+  sonder `GET /requests` (403). **Résolu par B1** : `GET /me` expose
+  `pseudo`, `role`, `status`, `validation_status`, `kind`,
+  `chat_policy_accepted`, `restricted_until` — ni e-mail ni téléphone ; la
+  sonde `GET /requests` pourra être remplacée dès fusion de B1.
 2. Inscription intervenant : pas d'endpoint pour la **pièce d'identité** ni la
   **zone d'intervention** → à prévoir (upload `POST /files` ? champs sur
   `provider_profiles` ?).
