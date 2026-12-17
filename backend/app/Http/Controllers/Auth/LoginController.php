@@ -17,8 +17,11 @@ use Illuminate\Support\Facades\Hash;
  * - Avec `otp` : revérifie les identifiants puis l'OTP, et délivre un
  *   jeton Sanctum révocable.
  *
- * Un même message d'erreur est renvoyé pour « identifiants invalides »
- * et « OTP invalide » : aucune énumération de comptes ni d'OTP.
+ * Un 401 « Identifiants invalides. » est renvoyé pour « e-mail ou
+ * mot de passe erroné » (compte inexistant inclus) : aucune
+ * énumération de comptes. Un OTP invalide ou expiré est signalé
+ * séparément en 422 sur le champ `otp` : les identifiants sont
+ * déjà vérifiés à ce stade, la distinction n'apprend rien de plus.
  */
 class LoginController extends Controller
 {
@@ -45,7 +48,10 @@ class LoginController extends Controller
         }
 
         if (! $this->otp->verify($user, $data['otp'])) {
-            return $this->invalidCredentials();
+            return response()->json([
+                'message' => 'Code invalide ou expiré.',
+                'errors' => ['otp' => ['Code invalide ou expiré.']],
+            ], 422);
         }
 
         // Jeton Sanctum nommé, révocable via POST /auth/logout.
