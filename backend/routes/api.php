@@ -7,12 +7,14 @@ use App\Http\Controllers\Backoffice\DecideDisputeController;
 use App\Http\Controllers\Backoffice\HandleAlertController;
 use App\Http\Controllers\Backoffice\IndexAlertsController;
 use App\Http\Controllers\Backoffice\IndexDisputesController;
+use App\Http\Controllers\Backoffice\IndexProvidersController;
 use App\Http\Controllers\Backoffice\SetUserRestrictionController;
 use App\Http\Controllers\Backoffice\ValidateProviderController;
 use App\Http\Controllers\Files\ShowFileController;
 use App\Http\Controllers\HealthController;
 use App\Http\Controllers\Me\AcceptChatPolicyController;
 use App\Http\Controllers\Me\DeleteMeController;
+use App\Http\Controllers\Me\ShowMeController;
 use App\Http\Controllers\Missions\CancelMissionController;
 use App\Http\Controllers\Missions\GenerateDeliveryCodeController;
 use App\Http\Controllers\Missions\IndexMessagesController;
@@ -64,7 +66,10 @@ Route::prefix('v1')->group(function () {
     Route::middleware('auth:sanctum')->group(function () {
         Route::post('/auth/logout', LogoutController::class);
 
-        // Back-office : validation des intervenants (responsable/admin).
+        // Back-office : file des intervenants à valider et
+        // validation (responsable/admin).
+        Route::get('/backoffice/providers', IndexProvidersController::class)
+            ->middleware('role:responsable,admin');
         Route::post('/backoffice/providers/{id}/validate', ValidateProviderController::class)
             ->middleware('role:responsable,admin')
             ->whereUuid('id');
@@ -87,6 +92,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/backoffice/disputes/{id}/decide', DecideDisputeController::class)
             ->middleware('role:responsable,admin')
             ->whereUuid('id');
+
+        // Profil de l'utilisateur courant : ni e-mail ni téléphone.
+        Route::get('/me', ShowMeController::class);
 
         // J5 — politique chat (acceptation obligatoire avant le
         // premier message) et chat de mission.

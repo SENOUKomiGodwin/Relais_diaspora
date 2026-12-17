@@ -87,7 +87,9 @@ paths:
       summary: >-
         Connexion en deux temps : d'abord `{email, password}` (un OTP
         simulé est émis, jamais renvoyé par l'API), puis le même appel
-        avec `otp` pour recevoir le jeton Sanctum.
+        avec `otp` pour recevoir le jeton Sanctum. Identifiants
+        erronés ou compte inconnu → 401 ; OTP invalide ou expiré →
+        422 avec `errors.otp` (« Code invalide ou expiré. »).
       requestBody:
         required: true
         content:
@@ -572,6 +574,25 @@ paths:
                   chat_policy_accepted_at: { type: string, format: date-time }
         '401': { $ref: '#/components/responses/Unauthorized' }
   /me:
+    get:
+      tags: [Identity]
+      summary: Profil de l'utilisateur courant
+      description: >-
+        Renvoie UNIQUEMENT l'utilisateur authentifié : identité
+        publique, statut du compte, et pour un intervenant le
+        `validation_status` et le `kind` de son profil
+        (null pour les autres rôles). Jamais d'e-mail ni de
+        téléphone.
+      responses:
+        '200':
+          description: Profil courant
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
     delete:
       tags: [Identity]
       summary: Anonymiser son compte (droit à l'effacement)
@@ -884,6 +905,34 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '409': { description: Litige déjà tranché }
         '422': { description: decision ou comment invalide }
+  /backoffice/providers:
+    get:
+      tags: [Backoffice]
+      summary: >-
+        Liste paginée des intervenants (responsable/admin),
+        filtrable par `validation_status` — défaut `en_attente`.
+        Chaque élément est une vue publique : pseudo, rôle, type
+        d'intervenant, statut de validation et date d'inscription.
+        Jamais d'e-mail ni de téléphone.
+      parameters:
+        - name: validation_status
+          in: query
+          schema: { type: string, enum: [en_attente, valide, refuse], default: en_attente }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+      responses:
+        '200':
+          description: Intervenants paginés (`data`, `links`, `meta`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/BackofficeProvider' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '422': { $ref: '#/components/responses/ValidationError' }
   /backoffice/providers/{id}/validate:
     post:
       tags: [Backoffice]
@@ -1073,6 +1122,39 @@ components:
         id: { type: string, format: uuid }
         pseudo: { type: string }
         role: { type: string }
+    Me:
+      type: object
+      description: >-
+        Profil de l'utilisateur courant (`GET /me`). Aucun e-mail
+        ni téléphone dans ce schéma. `validation_status` et `kind`
+        sont null pour tout rôle autre qu'`intervenant`.
+      properties:
+        id: { type: string, format: uuid }
+        pseudo: { type: string }
+        role: { type: string, enum: [client, intervenant, responsable, admin] }
+        status: { type: string, enum: [en_attente, actif, restreint, suspendu] }
+        validation_status:
+          type: string
+          nullable: true
+          enum: [en_attente, valide, refuse]
+        kind:
+          type: string
+          nullable: true
+          enum: [livreur, prestataire, gardien]
+        chat_policy_accepted: { type: boolean }
+        restricted_until: { type: string, format: date-time, nullable: true }
+    BackofficeProvider:
+      type: object
+      description: >-
+        Intervenant dans la file de validation back-office. Vue
+        publique : aucun e-mail ni téléphone.
+      properties:
+        id: { type: string, format: uuid }
+        pseudo: { type: string }
+        role: { type: string, example: intervenant }
+        kind: { type: string, enum: [livreur, prestataire, gardien], nullable: true }
+        validation_status: { type: string, enum: [en_attente, valide, refuse] }
+        created_at: { type: string, format: date-time, description: Date d'inscription }
     # --- Entrées : un schéma par type de demande (clés `details`
     # inconnues refusées en 422, jamais ignorées) --------------------
     RequestInput:
@@ -1274,7 +1356,27 @@ components:
         steps:
           type: array
           items: { $ref: '#/components/schemas/MissionStep' }
+        payment:
+          description: >-
+            Paiement ACTIF de la mission (tout statut sauf
+            `echoue`/`rembourse`), `null` s'il n'y en a pas.
+            Visible des deux participants uniquement — la mission
+            elle-même n'étant déjà exposée qu'à eux.
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/MissionPayment'
         created_at: { type: string, format: date-time }
+    MissionPayment:
+      type: object
+      description: >-
+        Paiement actif d'une mission, vue minimale sans donnée
+        personnelle.
+      properties:
+        id: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [initie, attente_fonds, sequestre, versement_envoye, attente_confirmation, cloture, litige, rembourse, echoue]
+        amount_xof: { type: integer, description: Montant en FCFA, fixé côté serveur }
     MissionStep:
       type: object
       properties:
