@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { ArrowLeft, Mail, CheckCircle2, RotateCw, ShieldCheck } from "lucide-react";
 import { api, ApiError } from "../api/client";
+import { fieldMessage, validationErrors } from "../api/errors";
 import { useAuth } from "../auth/AuthContext";
 import { homeForRole, roleOf } from "../auth/session";
 import logo from "../assets/logo.png";
@@ -88,16 +89,22 @@ export default function Otp() {
       const res = await api.post("/auth/login", {
         body: { email, password, otp: code },
       });
-      if ("token" in res.data && res.data.token && res.data.user) {
-        const session = { token: res.data.token, user: res.data.user };
-        await login(session.token, session.user);
-        navigate(homeForRole(roleOf(session)), { replace: true });
+      if ("token" in res.data && res.data.token) {
+        // login() charge GET /me : le rôle de destination vient du profil.
+        const me = await login(res.data.token);
+        navigate(homeForRole(roleOf(me)), { replace: true });
       } else {
         setError("Réponse inattendue du serveur. Réessayez.");
       }
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401) {
-        setError("Code invalide ou expiré. Vérifiez le code reçu.");
+      if (err instanceof ApiError && err.status === 422) {
+        // Contrat : OTP invalide ou expiré → 422 errors.otp
+        // (« Code invalide ou expiré. »), distinct du 401 de l'étape 1.
+        setDigits(Array(CODE_LENGTH).fill(""));
+        inputs.current[0]?.focus();
+        setError(fieldMessage(validationErrors(err)?.otp) ?? "Code invalide ou expiré.");
+      } else if (err instanceof ApiError && err.status === 401) {
+        setError("Identifiants invalides.");
       } else if (err instanceof ApiError && err.status === 429) {
         setError("Trop de tentatives. Réessayez dans quelques minutes.");
       } else {
