@@ -362,6 +362,16 @@ en pair-programming : génération de code, tests et documentation
 encadrés par relecture humaine. L'ensemble du code est relu et les
 tests exécutés localement avant chaque merge.
 
+## Modules non réalisés
+
+- **Notifications Web Push (F15)** : aucun endpoint de notifications ni
+  envoi push dans l'API — la page `/notifications` du front est hors
+  périmètre en attendant un module dédié (table, endpoints, consentement
+  et service d'envoi).
+- **Avis / évaluations (F16)** : le contrat ne prévoit ni endpoint de
+  dépôt d'avis ni agrégat de notation — la note affichée sur le profil
+  n'a pas de source de données réelle.
+
 ## Limites connues
 
 - **Appels audio** : le jeton et les webhooks sont prouvés côté
