@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import AppShell from "./components/AppShell";
-import { RedirectIfAuthed, RequireAuth, RequireRole } from "./components/Guards";
+import { RedirectIfAuthed, RequireAuth, RequireRole, RequireSession } from "./components/Guards";
 import { AuthProvider } from "./auth/AuthContext";
 import Welcome from "./pages/Welcome";
 import AuthPage from "./pages/AuthPage";
@@ -44,7 +44,7 @@ export default function App() {
           <Route path="/verification" element={<Otp />} />
           <Route path="/mot-de-passe-oublie" element={<ForgotPassword />} />
           <Route path="/inscription-prestataire" element={<RegisterProvider />} />
-          <Route path="/compte-en-attente" element={<RequireAuth><ProviderPending /></RequireAuth>} />
+          <Route path="/compte-en-attente" element={<RequireSession><ProviderPending /></RequireSession>} />
           <Route path="/403" element={<Forbidden />} />
 
           {/* Pages connectées : session requise, shell avec sidebar/bottom nav */}

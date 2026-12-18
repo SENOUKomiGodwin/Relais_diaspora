@@ -374,12 +374,6 @@ export default function AuthPage() {
                 </label>
               </div>
 
-              <div className="mt-4 flex items-center justify-end text-sm font-instrument">
-                <Link to="/mot-de-passe-oublie" className="font-medium text-[#9A4B2B]">
-                  Mot de passe oublié ?
-                </Link>
-              </div>
-
               {registered && (
                 <p className="mt-4 rounded-xl bg-[#ECFDF5] p-3 text-sm text-[#047857] font-instrument">
                   Compte créé avec succès. Connectez-vous pour continuer.

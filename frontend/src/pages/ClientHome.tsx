@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Bell, ClipboardList, MapPin, Plus, Search, Send } from "lucide-react";
+import { ClipboardList, MapPin, Plus, Search, Send } from "lucide-react";
 import { api } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import {
@@ -16,9 +16,9 @@ import {
 const PREVIEW_SIZE = 3;
 
 export default function ClientHome() {
-  const { session, role } = useAuth();
+  const { me, role } = useAuth();
   const isProvider = role === "intervenant";
-  const pseudo = session?.user.pseudo ?? "";
+  const pseudo = me?.pseudo ?? "";
 
   const [requests, setRequests] = useState<Request[]>([]);
   const [missions, setMissions] = useState<Mission[]>([]);
@@ -69,7 +69,10 @@ export default function ClientHome() {
         </p>
 
         {/* Raccourcis */}
-        <nav aria-label="Actions rapides" className="mt-6 grid grid-cols-3 gap-3">
+        <nav
+          aria-label="Actions rapides"
+          className={`mt-6 grid gap-3 ${isProvider ? "grid-cols-2" : "grid-cols-3"}`}
+        >
           {isProvider ? (
             <>
               <Link
@@ -78,13 +81,6 @@ export default function ClientHome() {
               >
                 <Search size={18} aria-hidden="true" />
                 Demandes
-              </Link>
-              <Link
-                to="/notifications"
-                className="flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-2xl border border-[#E2E8F0] bg-white px-2 py-3 text-center text-xs font-medium text-[#0F172A] font-instrument"
-              >
-                <Bell size={18} aria-hidden="true" />
-                Alertes
               </Link>
               <Link
                 to="/profil"

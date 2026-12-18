@@ -99,12 +99,6 @@ export default function Welcome() {
             </button>
           </label>
 
-          <div className="flex items-center justify-end text-sm font-instrument">
-            <Link to="/mot-de-passe-oublie" className="font-medium text-[#9A4B2B]">
-              Mot de passe oublié ?
-            </Link>
-          </div>
-
           {error && (
             <p role="alert" className="text-sm text-[#B91C1C] font-instrument">
               {error}

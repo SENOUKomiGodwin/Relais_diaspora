@@ -6,6 +6,7 @@ import {
   redirectIfAuthedDecision,
   requireAuthDecision,
   requireRoleDecision,
+  requireSessionDecision,
 } from "../auth/session";
 
 type GuardProps = {
@@ -21,9 +22,33 @@ function Loading() {
 /** Exige une session : sinon retour à /connexion ; un intervenant non validé
  *  est renvoyé vers l'écran « compte en attente ». */
 export function RequireAuth({ children }: { children: ReactNode }) {
-  const { session, role, providerStatus } = useAuth();
+  const { session, me, role, providerStatus } = useAuth();
   const location = useLocation();
-  const decision = requireAuthDecision({ session, role, providerStatus });
+  const decision = requireAuthDecision({
+    session,
+    role,
+    providerStatus,
+    mePending: session != null && me === undefined,
+  });
+
+  if (decision.kind === "loading") return <Loading />;
+  if (decision.kind === "redirect") {
+    const state = decision.to === "/connexion" ? { from: location.pathname } : undefined;
+    return <Navigate to={decision.to} replace state={state} />;
+  }
+  return <>{children}</>;
+}
+
+/** Exige une session sans rediriger l'intervenant non validé — pour
+ *  l'écran /compte-en-attente (sinon boucle de redirection). */
+export function RequireSession({ children }: { children: ReactNode }) {
+  const { session, me } = useAuth();
+  const location = useLocation();
+  const decision = requireSessionDecision({
+    session,
+    role: null,
+    mePending: session != null && me === undefined,
+  });
 
   if (decision.kind === "loading") return <Loading />;
   if (decision.kind === "redirect") {
@@ -35,8 +60,11 @@ export function RequireAuth({ children }: { children: ReactNode }) {
 
 /** Exige un rôle (et pour l'intervenant, un profil validé → sinon écran dédié). */
 export function RequireRole({ children, roles }: GuardProps) {
-  const { session, role, providerStatus } = useAuth();
-  const decision = requireRoleDecision({ session, role, providerStatus }, roles);
+  const { session, me, role, providerStatus } = useAuth();
+  const decision = requireRoleDecision(
+    { session, role, providerStatus, mePending: session != null && me === undefined },
+    roles,
+  );
 
   if (decision.kind === "loading") return <Loading />;
   if (decision.kind === "redirect") return <Navigate to={decision.to} replace />;
@@ -45,8 +73,13 @@ export function RequireRole({ children, roles }: GuardProps) {
 
 /** Redirige un utilisateur déjà connecté loin des pages publiques d'auth. */
 export function RedirectIfAuthed({ children }: { children: ReactNode }) {
-  const { session, role, providerStatus } = useAuth();
-  const decision = redirectIfAuthedDecision({ session, role, providerStatus });
+  const { session, me, role, providerStatus } = useAuth();
+  const decision = redirectIfAuthedDecision({
+    session,
+    role,
+    providerStatus,
+    mePending: session != null && me === undefined,
+  });
 
   if (decision.kind === "loading") return <Loading />;
   if (decision.kind === "redirect") return <Navigate to={decision.to} replace />;

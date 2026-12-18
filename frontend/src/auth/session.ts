@@ -1,17 +1,19 @@
 import type { components } from "../api/schema";
-import { api } from "../api/client";
 
-/** Utilisateur courant : forme publique du contrat + statut de validation exposé plus tard. */
-export type SessionUser = components["schemas"]["PublicUser"] & {
-  /** Renseigné si l'API l'expose un jour (aucun endpoint ne le fait en F1). */
-  validation_status?: "en_attente" | "valide" | "refuse";
-};
+/**
+ * Session et profil de l'utilisateur courant.
+ *
+ * - `Session` = le jeton SEUL, conservé en sessionStorage (jamais
+ *   localStorage). Aucune donnée de profil n'y est écrite : le profil
+ *   est rechargé depuis `GET /me` à chaque chargement de page.
+ * - `Me` = schéma `Me` du contrat (GET /me) : pseudo, role, status,
+ *   validation_status, kind, chat_policy_accepted, restricted_until.
+ *   Ni e-mail ni téléphone.
+ */
+export type Me = components["schemas"]["Me"];
 
 export type Session = {
   token: string;
-  user: SessionUser;
-  /** Statut de validation de l'intervenant, sonde via GET /requests (403 = non validé). */
-  providerStatus?: "valide" | "en_attente" | "refuse" | "inconnu";
 };
 
 const SESSION_KEY = "rd_session";
@@ -48,34 +50,37 @@ export function clearSession(): void {
 
 export type Role = "client" | "intervenant" | "responsable" | "admin";
 
-export function roleOf(session: Session | null): Role | null {
-  const role = session?.user.role;
+/** Rôle depuis le profil `GET /me` (null tant que le profil n'est pas chargé). */
+export function roleOf(me: Me | null | undefined): Role | null {
+  const role = me?.role;
   return role === "client" || role === "intervenant" || role === "responsable" || role === "admin"
     ? role
     : null;
 }
 
+export type ProviderStatus = "valide" | "en_attente" | "refuse" | "inconnu";
+
 /**
- * Détermine si un intervenant est validé. Le contrat n'expose pas
- * `validation_status` (voir rapport F1) : on sonde `GET /requests`,
- * qui répond 403 tant que le profil n'est pas validé.
+ * Statut de validation d'un intervenant, lu dans `GET /me`
+ * (`validation_status` du profil provider). null pour les autres rôles.
  */
-export async function resolveProviderStatus(session: Session): Promise<Session["providerStatus"]> {
-  if (session.providerStatus && session.providerStatus !== "inconnu") {
-    return session.providerStatus;
+export function providerStatusOf(me: Me | null | undefined): ProviderStatus | undefined {
+  if (me?.role !== "intervenant") return undefined;
+  switch (me.validation_status) {
+    case "valide":
+      return "valide";
+    case "refuse":
+      return "refuse";
+    default:
+      return "en_attente";
   }
-  if (session.user.validation_status) {
-    return session.user.validation_status === "valide" ? "valide" : "en_attente";
-  }
-  try {
-    await api.get("/requests");
-    session.providerStatus = "valide";
-  } catch (err) {
-    const status = (err as { status?: number }).status;
-    session.providerStatus = status === 403 ? "en_attente" : "inconnu";
-  }
-  setSession(session);
-  return session.providerStatus;
+}
+
+/** `restricted_until` dans le futur → compte restreint (bandeau dédié). */
+export function isRestricted(me: Me | null | undefined, now: Date = new Date()): boolean {
+  if (!me?.restricted_until) return false;
+  const until = new Date(me.restricted_until);
+  return !Number.isNaN(until.getTime()) && until.getTime() > now.getTime();
 }
 
 /** Route d'accueil selon le rôle. */
@@ -97,7 +102,9 @@ export type AuthSnapshot = {
   /** undefined = session en cours de lecture, null = non connecté. */
   session: Session | null | undefined;
   role: Role | null;
-  providerStatus?: Session["providerStatus"];
+  providerStatus?: ProviderStatus;
+  /** true tant que GET /me n'a pas encore répondu pour cette session. */
+  mePending?: boolean;
 };
 
 export type GuardDecision =
@@ -112,7 +119,13 @@ const FORBIDDEN_ROUTE = "/403";
 function sessionGate(s: AuthSnapshot): GuardDecision | null {
   if (s.session === undefined) return { kind: "loading" };
   if (s.session === null) return { kind: "redirect", to: LOGIN_ROUTE };
-  if (s.role === "intervenant" && s.providerStatus === "en_attente") {
+  // Le profil /me conditionne rôle et statut de validation :
+  // on attend sa réponse avant toute décision.
+  if (s.mePending) return { kind: "loading" };
+  if (
+    s.role === "intervenant" &&
+    (s.providerStatus === "en_attente" || s.providerStatus === "refuse")
+  ) {
     return { kind: "redirect", to: PENDING_ROUTE };
   }
   return null;
@@ -121,6 +134,15 @@ function sessionGate(s: AuthSnapshot): GuardDecision | null {
 /** RequireAuth : session requise + intervenant non validé → écran dédié. */
 export function requireAuthDecision(s: AuthSnapshot): GuardDecision {
   return sessionGate(s) ?? { kind: "allow" };
+}
+
+/** RequireSession : session requise SANS la redirection « en attente » —
+ *  utilisée par l'écran /compte-en-attente lui-même. */
+export function requireSessionDecision(s: AuthSnapshot): GuardDecision {
+  if (s.session === undefined) return { kind: "loading" };
+  if (s.session === null) return { kind: "redirect", to: LOGIN_ROUTE };
+  if (s.mePending) return { kind: "loading" };
+  return { kind: "allow" };
 }
 
 /** RequireRole : session + rôle autorisé (l'intervenant doit être validé). */
@@ -138,7 +160,7 @@ export function redirectIfAuthedDecision(s: AuthSnapshot): GuardDecision {
   const gate = sessionGate(s);
   if (gate?.kind === "loading") return gate;
   if (gate?.kind === "redirect" && gate.to === LOGIN_ROUTE) return { kind: "allow" };
-  // Connecté : intervenant en attente → écran dédié, sinon accueil du rôle.
+  // Connecté : intervenant non validé → écran dédié, sinon accueil du rôle.
   if (s.session !== null && s.session !== undefined) {
     if (gate?.kind === "redirect") return gate;
     return { kind: "redirect", to: homeForRole(s.role) };

@@ -171,7 +171,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Connexion en deux temps : d'abord `{email, password}` (un OTP simulé est émis, jamais renvoyé par l'API), puis le même appel avec `otp` pour recevoir le jeton Sanctum. */
+        /** Connexion en deux temps : d'abord `{email, password}` (un OTP simulé est émis, jamais renvoyé par l'API), puis le même appel avec `otp` pour recevoir le jeton Sanctum. Identifiants erronés ou compte inconnu → 401 ; OTP invalide ou expiré → 422 avec `errors.otp` (« Code invalide ou expiré. »). */
         post: {
             parameters: {
                 query?: never;
@@ -1126,7 +1126,33 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Profil de l'utilisateur courant
+         * @description Renvoie UNIQUEMENT l'utilisateur authentifié : identité publique, statut du compte, et pour un intervenant le `validation_status` et le `kind` de son profil (null pour les autres rôles). Jamais d'e-mail ni de téléphone.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Profil courant */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["Me"];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+            };
+        };
         put?: never;
         post?: never;
         /**
@@ -1813,6 +1839,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/backoffice/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Liste paginée des intervenants (responsable/admin), filtrable par `validation_status` — défaut `en_attente`. Chaque élément est une vue publique : pseudo, rôle, type d'intervenant, statut de validation et date d'inscription. Jamais d'e-mail ni de téléphone. */
+        get: {
+            parameters: {
+                query?: {
+                    validation_status?: "en_attente" | "valide" | "refuse";
+                    page?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Intervenants paginés (`data`, `links`, `meta`) */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            data?: components["schemas"]["BackofficeProvider"][];
+                        };
+                    };
+                };
+                401: components["responses"]["Unauthorized"];
+                403: components["responses"]["Forbidden"];
+                422: components["responses"]["ValidationError"];
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/backoffice/providers/{id}/validate": {
         parameters: {
             query?: never;
@@ -2082,6 +2152,40 @@ export interface components {
             pseudo?: string;
             role?: string;
         };
+        /** @description Profil de l'utilisateur courant (`GET /me`). Aucun e-mail ni téléphone dans ce schéma. `validation_status` et `kind` sont null pour tout rôle autre qu'`intervenant`. */
+        Me: {
+            /** Format: uuid */
+            id?: string;
+            pseudo?: string;
+            /** @enum {string} */
+            role?: "client" | "intervenant" | "responsable" | "admin";
+            /** @enum {string} */
+            status?: "en_attente" | "actif" | "restreint" | "suspendu";
+            /** @enum {string|null} */
+            validation_status?: "en_attente" | "valide" | "refuse" | null;
+            /** @enum {string|null} */
+            kind?: "livreur" | "prestataire" | "gardien" | null;
+            chat_policy_accepted?: boolean;
+            /** Format: date-time */
+            restricted_until?: string | null;
+        };
+        /** @description Intervenant dans la file de validation back-office. Vue publique : aucun e-mail ni téléphone. */
+        BackofficeProvider: {
+            /** Format: uuid */
+            id?: string;
+            pseudo?: string;
+            /** @example intervenant */
+            role?: string;
+            /** @enum {string|null} */
+            kind?: "livreur" | "prestataire" | "gardien" | null;
+            /** @enum {string} */
+            validation_status?: "en_attente" | "valide" | "refuse";
+            /**
+             * Format: date-time
+             * @description Date d'inscription
+             */
+            created_at?: string;
+        };
         /** @description Corps de `POST /requests`. Le champ `type` détermine le schéma de `details` applicable ; tout autre champ est refusé. `status`, `client_id` et `id` ne sont JAMAIS pris en compte. */
         RequestInput: components["schemas"]["RequestCreateCourse"] | components["schemas"]["RequestCreateService"] | components["schemas"]["RequestCreateMaison"] | components["schemas"]["RequestCreateConstruction"];
         RequestCommon: {
@@ -2232,8 +2336,19 @@ export interface components {
             request?: components["schemas"]["Request"];
             offer?: components["schemas"]["Offer"];
             steps?: components["schemas"]["MissionStep"][];
+            /** @description Paiement ACTIF de la mission (tout statut sauf `echoue`/`rembourse`), `null` s'il n'y en a pas. Visible des deux participants uniquement — la mission elle-même n'étant déjà exposée qu'à eux. */
+            payment?: components["schemas"]["MissionPayment"] | null;
             /** Format: date-time */
             created_at?: string;
+        };
+        /** @description Paiement actif d'une mission, vue minimale sans donnée personnelle. */
+        MissionPayment: {
+            /** Format: uuid */
+            id?: string;
+            /** @enum {string} */
+            status?: "initie" | "attente_fonds" | "sequestre" | "versement_envoye" | "attente_confirmation" | "cloture" | "litige" | "rembourse" | "echoue";
+            /** @description Montant en FCFA */
+            amount_xof?: number;
         };
         MissionStep: {
             /** Format: uuid */

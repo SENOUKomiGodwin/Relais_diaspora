@@ -1,13 +1,14 @@
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { ClipboardList, Home, User, Wallet } from "lucide-react";
+import { ClipboardList, Home, Search, User } from "lucide-react";
 import logo from "../assets/logo.png";
+import { useAuth } from "../auth/AuthContext";
+import { formatDateFr } from "../lib/demandes";
 import BottomNav from "./BottomNav";
 
 const sidebarItems = [
   { to: "/accueil", label: "Accueil", icon: Home },
   { to: "/mes-demandes", label: "Missions", icon: ClipboardList },
   { to: "/profil", label: "Profil", icon: User },
-  { to: "/portefeuille", label: "Portefeuille", icon: Wallet },
 ];
 
 const sidebarLinkClass = ({ isActive }: { isActive: boolean }) =>
@@ -18,6 +19,14 @@ const sidebarLinkClass = ({ isActive }: { isActive: boolean }) =>
   }`;
 
 function Sidebar() {
+  const { role } = useAuth();
+  // « Missions » = les demandes du client ; pour l'intervenant,
+  // l'équivalent est la file des demandes ouvertes.
+  const items = sidebarItems.map((item) =>
+    item.to === "/mes-demandes" && role === "intervenant"
+      ? { ...item, to: "/demandes", label: "Demandes", icon: Search }
+      : item,
+  );
   return (
     <aside className="sticky top-0 hidden h-dvh w-20 shrink-0 flex-col items-center gap-1 border-r border-[#7A3A22] bg-[#9A4B2B] py-4 lg:flex lg:w-64 lg:items-stretch lg:px-4">
       <Link to="/accueil" className="mb-4 flex flex-col items-center gap-2 lg:flex-row lg:px-3">
@@ -27,7 +36,7 @@ function Sidebar() {
         </span>
       </Link>
       <nav aria-label="Navigation principale" className="flex w-full flex-col gap-1">
-        {sidebarItems.map(({ to, label, icon: Icon }) => (
+        {items.map(({ to, label, icon: Icon }) => (
           <NavLink key={to} to={to} title={label} className={sidebarLinkClass}>
             <Icon size={20} aria-hidden="true" className="shrink-0" />
             <span className="hidden lg:inline">{label}</span>
@@ -58,6 +67,17 @@ type AppShellProps = {
 
 export default function AppShell({ variant = "default" }: AppShellProps) {
   const location = useLocation();
+  const { restricted, me } = useAuth();
+
+  const restrictionBanner = restricted ? (
+    <div
+      role="alert"
+      className="border-b border-[#FDE68A] bg-[#FFFBEB] px-4 py-2 text-center text-xs font-medium text-[#92400E] font-instrument"
+    >
+      Compte restreint{me?.restricted_until ? ` jusqu'au ${formatDateFr(me.restricted_until)}` : ""} —
+      certaines actions sont suspendues.
+    </div>
+  ) : null;
 
   if (variant === "focus") {
     return (
@@ -74,6 +94,7 @@ export default function AppShell({ variant = "default" }: AppShellProps) {
     <div className="flex min-h-dvh bg-white md:bg-[#F8FAFC]">
       <Sidebar />
       <div className="flex min-w-0 flex-1 flex-col">
+        {restrictionBanner}
         <div key={location.pathname} className="page-enter flex min-w-0 flex-1 flex-col">
           <Outlet />
         </div>
