@@ -21,6 +21,7 @@ class ShowMissionController extends Controller
             'request.mission',
             'steps.actor',
             'steps.files',
+            'activePayment',
         ])->where('id', $id)->firstOrFail();
 
         $this->authorize('view', $mission);

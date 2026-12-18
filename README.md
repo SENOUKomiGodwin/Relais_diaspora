@@ -80,7 +80,8 @@ Mot de passe commun : `RelaisDemo!2026` (données fictives). La connexion
 se fait en deux temps : `POST /api/v1/auth/login` avec e-mail + mot de
 passe renvoie `otp_sent`, puis le même appel avec `otp` (code à 6
 chiffres journalisé dans les logs du conteneur `api` en environnement
-`local` : `docker compose logs api | grep OTP`).
+`local` : `docker compose logs api | grep OTP`). Identifiants erronés
+→ 401 ; code OTP invalide ou expiré → 422 (`errors.otp`).
 
 | Rôle | E-mail |
 |---|---|
@@ -148,7 +149,7 @@ et [`docs/conception/guide-j5.md`](docs/conception/guide-j5.md) (J5),
 | GET | `/requests/{id}/offers` | Offres (client : toutes ; intervenant : les siennes, liste vide sinon) |
 | POST | `/requests/{id}/offers/{offerId}/accept` | Attribuer → mission + 1ʳᵉ étape (transaction) |
 | GET | `/missions` | Mes missions (client ou intervenant), filtre `status` — J4 |
-| GET | `/missions/{id}` | Mission et étapes avec preuves (2 participants uniquement) |
+| GET | `/missions/{id}` | Mission, étapes avec preuves et paiement actif (2 participants uniquement) |
 | POST | `/missions/{id}/steps` | Déclarer une étape + preuves (intervenant, multipart) — limite 10/min — J4 |
 | POST | `/missions/{id}/delivery-code` | Générer le code de remise (client, `en_route`) — J4 |
 | POST | `/missions/{id}/delivery-code/validate` | Valider la remise par code (intervenant) — J4 |
@@ -156,7 +157,10 @@ et [`docs/conception/guide-j5.md`](docs/conception/guide-j5.md) (J5),
 | GET | `/files/{id}` | Télécharger une preuve (2 participants uniquement) — J4 |
 | GET | `/missions/{id}/messages` | Historique du chat, paginé chronologique (2 participants) — J5 |
 | POST | `/missions/{id}/messages` | Envoyer un message (30/min, texte masqué par le moteur) — J5 |
+| GET | `/me` | Profil de l'utilisateur courant (statut, validation, politique chat) |
 | POST | `/me/chat-policy/accept` | Accepter la politique chat (avant le 1er message) — J5 |
+| GET | `/backoffice/providers` | Intervenants à valider, filtre `validation_status` (défaut `en_attente`) — responsable/admin |
+| POST | `/backoffice/providers/{id}/validate` | Valider ou refuser un intervenant (responsable/admin) |
 | GET | `/backoffice/alerts` | Alertes du moteur de détection (responsable/admin) — J5 |
 | POST | `/backoffice/alerts/{id}/handle` | Traiter une alerte (en_cours / traitee) — J5 |
 | POST | `/backoffice/users/{id}/restriction` | Confirmer ou lever une restriction (auditée) — J5 |

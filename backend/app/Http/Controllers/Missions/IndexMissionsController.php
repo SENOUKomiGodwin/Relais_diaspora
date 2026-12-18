@@ -28,6 +28,7 @@ class IndexMissionsController extends Controller
             'request.mission',
             'steps.actor',
             'steps.files',
+            'activePayment',
         ])
             ->where(fn ($query) => $query
                 ->where('client_id', $user->id)

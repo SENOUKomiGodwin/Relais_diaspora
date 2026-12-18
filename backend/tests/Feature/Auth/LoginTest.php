@@ -53,15 +53,17 @@ it('délivre un jeton Sanctum quand identifiants et OTP sont valides', function 
 
     expect($response->json('token'))->toBeString()->not->toBeEmpty();
 
-    // L'OTP est consommé : un second essai avec le même code échoue.
+    // L'OTP est consommé : un second essai avec le même code échoue
+    // en 422 (identifiants valides, code refusé).
     $this->postJson('/api/v1/auth/login', [
         'email' => $user->email,
         'password' => 'motdepasse123',
         'otp' => '123456',
-    ])->assertUnauthorized();
+    ])->assertUnprocessable()
+        ->assertJsonPath('errors.otp.0', 'Code invalide ou expiré.');
 });
 
-it('refuse un mot de passe erroné avec le même message quun otp faux', function () {
+it('refuse un mot de passe erroné en 401, distinct d\'un otp faux en 422', function () {
     $user = userWithOtp();
 
     $badPassword = $this->postJson('/api/v1/auth/login', [
@@ -75,29 +77,36 @@ it('refuse un mot de passe erroné avec le même message quun otp faux', functio
         'otp' => '999999',
     ]);
 
-    // Même statut et même message : pas d'oracle sur le compte.
+    // 401 : identifiants invalides (aucune indication sur le compte).
     $badPassword->assertUnauthorized()->assertJsonPath('message', 'Identifiants invalides.');
-    $badOtp->assertUnauthorized()->assertJsonPath('message', 'Identifiants invalides.');
+
+    // 422 : identifiants vérifiés, code refusé — message identique
+    // pour un code erroné et un code expiré.
+    $badOtp->assertUnprocessable()
+        ->assertJsonPath('message', 'Code invalide ou expiré.')
+        ->assertJsonPath('errors.otp.0', 'Code invalide ou expiré.');
 });
 
-it('refuse un OTP expiré', function () {
+it('refuse un OTP expiré en 422', function () {
     $user = userWithOtp(otp: '123456', expired: true);
 
     $this->postJson('/api/v1/auth/login', [
         'email' => $user->email,
         'password' => 'motdepasse123',
         'otp' => '123456',
-    ])->assertUnauthorized();
+    ])->assertUnprocessable()
+        ->assertJsonPath('errors.otp.0', 'Code invalide ou expiré.');
 });
 
-it('refuse un OTP faux', function () {
+it('refuse un OTP faux en 422', function () {
     $user = userWithOtp(otp: '123456');
 
     $this->postJson('/api/v1/auth/login', [
         'email' => $user->email,
         'password' => 'motdepasse123',
         'otp' => '654321',
-    ])->assertUnauthorized();
+    ])->assertUnprocessable()
+        ->assertJsonPath('errors.otp.0', 'Code invalide ou expiré.');
 });
 
 it('refuse un compte inexistant sans révéler son absence', function () {
