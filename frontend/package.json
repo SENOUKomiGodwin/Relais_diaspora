@@ -10,11 +10,13 @@
     "typecheck": "tsc -b",
     "test": "vitest run",
     "preview": "vite preview",
-    "api:types": "npm --prefix tools/api-types run generate"
+    "api:types": "npm --prefix tools/api-types run generate",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
     "laravel-echo": "^2.6.3",
+    "livekit-client": "^2.26.3",
     "lucide-react": "^1.87.0",
     "pusher-js": "^8.6.0",
     "react": "^19.3.1",
@@ -23,6 +25,7 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.6",
