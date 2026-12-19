@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Wifi, WifiOff } from "lucide-react";
 import { api, ApiError } from "../api/client";
+import { useAuth } from "../auth/AuthContext";
+import { cacheMissions, readMissions } from "../lib/offline";
 import {
   MISSION_STATUS_LABELS,
   formatDateFr,
@@ -13,16 +15,15 @@ import {
 } from "../lib/missions";
 
 /**
- * Mode hors connexion — LECTURE SEULE (contrat F3).
+ * Mode hors connexion — LECTURE SEULE (contrat F3/F4).
  *
  * La page tente `GET /missions` ; en cas de panne réseau elle
- * retombe sur la dernière liste enregistrée dans localStorage
- * (jamais de file d'écriture ni de synchronisation). Aucune
- * donnée sensible n'est cachée ici : ni preuves, ni codes de
- * remise, ni paiements — seulement la liste des missions.
+ * retombe sur le cache IndexedDB de l'utilisateur courant
+ * (`src/lib/offline.ts` : clé par `me.id`, TTL 7 jours, assaini —
+ * jamais de code de remise, preuves, paiements ni jetons).
+ * Aucune file d'écriture ni de synchronisation.
  */
 
-const CACHE_KEY = "rd_offline_missions";
 const TYPE_LABELS: Record<string, string> = {
   course: "Course",
   service: "Service à domicile",
@@ -30,28 +31,11 @@ const TYPE_LABELS: Record<string, string> = {
   construction: "Construction",
 };
 
-function readCache(): Mission[] {
-  try {
-    const raw = localStorage.getItem(CACHE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
-    return Array.isArray(parsed) ? (parsed as Mission[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeCache(missions: Mission[]): void {
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify(missions.slice(0, 50)));
-  } catch {
-    // Quota dépassé : le cache reste simplement absent.
-  }
-}
-
 type LoadState = "loading" | "online" | "offline" | "error";
 
 export default function OfflineMissions() {
+  const { me } = useAuth();
+  const userId = me?.id ?? "";
   const [state, setState] = useState<LoadState>("loading");
   const [missions, setMissions] = useState<Mission[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -67,22 +51,22 @@ export default function OfflineMissions() {
     try {
       const res = await api.get("/missions", { query: { page: 1 } });
       const list = (res.data as { data?: Mission[] }).data ?? [];
-      writeCache(list);
+      void cacheMissions(userId, list);
       setMissions(list);
       setState("online");
     } catch (err) {
       if (err instanceof ApiError && err.status === 0) {
-        const cached = readCache();
+        const cached = (await readMissions(userId)) ?? [];
         setMissions(cached);
         setState(cached.length > 0 ? "offline" : "error");
         if (cached.length === 0) setError("Aucune mission enregistrée pour le moment.");
       } else {
-        setMissions(readCache());
+        setMissions((await readMissions(userId)) ?? []);
         setState("error");
         setError(err instanceof ApiError ? err.message : "Impossible de charger les missions.");
       }
     }
-  }, []);
+  }, [userId]);
 
   useEffect(() => {
     void load();

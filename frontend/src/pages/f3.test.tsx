@@ -1,3 +1,4 @@
+import "fake-indexeddb/auto";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -5,6 +6,7 @@ import AdminDashboard from "./AdminDashboard";
 import OfflineMissions from "./OfflineMissions";
 import AudioCall from "./AudioCall";
 import type { Mission } from "../lib/missions";
+import { cacheMissions, purgeOfflineData, readMissions } from "../lib/offline";
 
 vi.mock("../auth/AuthContext", () => ({
   useAuth: () => ({ role: "responsable", me: { id: "bo-1", pseudo: "Resp", role: "responsable" } }),
@@ -33,7 +35,10 @@ function renderAt(url: string, pattern: string, element: React.ReactElement) {
   );
 }
 
-afterEach(() => cleanup());
+afterEach(async () => {
+  cleanup();
+  await purgeOfflineData();
+});
 
 beforeEach(() => {
   calls = [];
@@ -256,11 +261,12 @@ describe("OfflineMissions", () => {
 
     expect(await screen.findByText("Courses test")).toBeTruthy();
     expect(screen.getByText("Connecté")).toBeTruthy();
-    expect(localStorage.getItem("rd_offline_missions")).toContain("m-off-1");
+    const cached = await readMissions("bo-1");
+    expect(cached?.some((m) => m.id === "m-off-1")).toBe(true);
   });
 
-  it("retombe sur le cache localStorage quand le réseau tombe", async () => {
-    localStorage.setItem("rd_offline_missions", JSON.stringify([cachedMission]));
+  it("retombe sur le cache IndexedDB quand le réseau tombe", async () => {
+    await cacheMissions("bo-1", [cachedMission]);
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
     renderAt("/mission-offline/m-off-1", "/mission-offline/:id", <OfflineMissions />);
 

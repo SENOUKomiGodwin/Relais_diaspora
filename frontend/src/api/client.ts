@@ -1,4 +1,5 @@
 import type { paths } from "./schema";
+import { purgeOfflineData } from "../lib/offline";
 
 /**
  * Client HTTP typé de l'API Relais Diaspora.
@@ -92,6 +93,9 @@ export function clearToken(): void {
   } catch {
     // noop
   }
+  // Un jeton mort = session révoquée : le cache hors connexion ne doit
+  // plus rien conserver (données d'un compte peut-être différent).
+  void purgeOfflineData();
 }
 
 // --- Hook 401 : branché par AuthContext (retour à la connexion) -------------
@@ -122,7 +126,27 @@ function resolvePath(path: string, params?: Record<string, string>): string {
   });
 }
 
+/**
+ * Message clair quand la réponse n'est pas du JSON : c'est le cas des
+ * pages HTML du WAF (nginx/ModSecurity) qui bloquent une requête AVANT
+ * l'API (ex. corps contenant `https://` et `@`). L'interface ne doit
+ * jamais planter sur une SyntaxError.
+ */
+function nonJsonError(response: Response): ApiError {
+  const blocked = response.status === 400 || response.status === 403;
+  return new ApiError(
+    response.status,
+    blocked
+      ? "Requête bloquée par la protection du site. Reformulez votre message ou réessayez."
+      : `Erreur ${response.status} : réponse inattendue du serveur.`,
+    { code: "NON_JSON" },
+  );
+}
+
 async function parseError(response: Response): Promise<ApiError> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("json")) return nonJsonError(response);
+
   let message = `Erreur ${response.status}`;
   let code: string | undefined;
   let errors: Record<string, string[]> | undefined;
@@ -136,9 +160,20 @@ async function parseError(response: Response): Promise<ApiError> {
     code = data.code;
     if (data.errors && typeof data.errors === "object") errors = data.errors;
   } catch {
-    // Réponse sans corps JSON : message générique conservé
+    // Corps JSON malformé : message générique conservé
   }
   return new ApiError(response.status, message, { code, errors });
+}
+
+/** Parse le JSON d'une réponse 2xx ; une page HTML/captive portal = NON_JSON. */
+async function parseSuccessJson(response: Response): Promise<Record<string, unknown>> {
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.includes("json")) throw nonJsonError(response);
+  try {
+    return (await response.json()) as Record<string, unknown>;
+  } catch {
+    throw nonJsonError(response);
+  }
 }
 
 export async function call<P extends ApiPath, M extends HttpMethod>(
@@ -197,9 +232,7 @@ export async function call<P extends ApiPath, M extends HttpMethod>(
     return { data: undefined as SuccessJson<Operation<P, M>>, warnings: [] };
   }
 
-  const json = (await response.json()) as Record<string, unknown> & {
-    warnings?: unknown;
-  };
+  const json = await parseSuccessJson(response);
   const warnings = Array.isArray(json.warnings)
     ? json.warnings.filter((w): w is string => typeof w === "string")
     : [];
@@ -249,7 +282,7 @@ export async function postForm<P extends ApiPath, M extends HttpMethod>(
   }
   if (!response.ok) throw await parseError(response);
 
-  const json = (await response.json()) as Record<string, unknown> & { warnings?: unknown };
+  const json = await parseSuccessJson(response);
   const warnings = Array.isArray(json.warnings)
     ? json.warnings.filter((w): w is string => typeof w === "string")
     : [];
@@ -280,5 +313,7 @@ export async function downloadFile(fileId: string): Promise<Blob> {
     throw await parseError(response);
   }
   if (!response.ok) throw await parseError(response);
+  const contentType = response.headers.get("content-type") ?? "";
+  if (!contentType.startsWith("image/")) throw nonJsonError(response);
   return response.blob();
 }
