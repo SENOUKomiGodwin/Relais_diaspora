@@ -29,9 +29,14 @@ export type MissionStatusPayload = {
   step?: { status?: string; note?: string | null; created_at?: string };
 };
 
+export type CallRequestedPayload = {
+  caller: { id: string; pseudo: string; role: string };
+};
+
 export type MissionRealtimeHandlers = {
   onMessage?: (message: ChatMessage) => void;
   onStatusChanged?: (payload: MissionStatusPayload) => void;
+  onCallRequested?: (payload: CallRequestedPayload) => void;
 };
 
 type Subscription = {
@@ -94,6 +99,11 @@ export function subscribeMission(
     const cb = wrap<MissionStatusPayload>(handlers.onStatusChanged);
     channel.listen(".mission.status_changed", cb);
     bound.push([".mission.status_changed", cb]);
+  }
+  if (handlers.onCallRequested) {
+    const cb = wrap<CallRequestedPayload>(handlers.onCallRequested);
+    channel.listen(".call.requested", cb);
+    bound.push([".call.requested", cb]);
   }
 
   let stopped = false;

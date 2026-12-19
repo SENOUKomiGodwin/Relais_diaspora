@@ -23,3 +23,10 @@ dist-ssr
 *.sln
 *.sw?
 .env
+
+# Jetons E2E éphémères (générés par e2e/global-setup.ts)
+e2e/.auth/
+
+# Artefacts Playwright
+test-results/
+playwright-report/

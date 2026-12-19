@@ -1218,6 +1218,8 @@ export interface paths {
                     content: {
                         "application/json": {
                             token?: string;
+                            /** @description URL du serveur LiveKit (ws:// ou wss://) */
+                            url?: string;
                             room?: string;
                             /** @example 300 */
                             expires_in?: number;

@@ -630,6 +630,7 @@ paths:
                 type: object
                 properties:
                   token: { type: string }
+                  url: { type: string, description: URL du serveur LiveKit (ws:// ou wss://) }
                   room: { type: string }
                   expires_in: { type: integer, example: 300 }
         '403': { $ref: '#/components/responses/Forbidden' }

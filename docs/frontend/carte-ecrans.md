@@ -41,9 +41,9 @@ mission/chat/paiement · **F3** = back-office/appel/PWA hors connexion ·
 | `MissionDetail.tsx` | `/missions/:id` (+ `/chantiers/:id` → même page) | client, intervenant | `GET /missions/{id}` (étapes + `payment` inclus) ; `POST /missions/{id}/cancel` ; `POST /missions/{id}/delivery-code` (client, `en_route`) ; `POST /missions/{id}/steps` (intervenant, multipart + preuves) ; `GET /files/{id}` (preuves authentifiées) ; Reverb `mission.{id}` | branché | F2 | Code de remise affiché une seule fois ; frise = machine à états `GET /missions/{id}.steps` ; client annule depuis `attribuee` ; intervenant déclare `en_cours`/`preuve_deposee`/`en_route` |
 | `ConstructionTracking.tsx` | — | — | — | **fusionné** | F2 | **Page supprimée** : l'API n'expose ni jalons chiffrés ni photos de chantier — la vue construction est `MissionDetail` (route `/chantiers/:id` conservée en alias) |
 | `MissionChat.tsx` | `/missions/:id/chat` | client, intervenant | `GET /missions/{id}/messages` (pagination 20/page) ; `POST /missions/{id}/messages` ; `POST /me/chat-policy/accept` ; Reverb `private-mission.{id}` (événements `message.sent`, `mission.status_changed`) via Echo + `POST /broadcasting/auth` | branché | F2 | 428 → encart « J'accepte la politique » puis renvoi ; 422 coordonnées bloquées ; 409 chat fermé ; `was_masked` affiché ; repli GET si WebSocket indisponible |
-| `AudioCall.tsx` | `/missions/:id/audio-call` | client, intervenant | `POST /missions/{id}/call-token` (jeton LiveKit) | données factices | F3 | Appel LiveKit réel à brancher |
+| `AudioCall.tsx` | `/missions/:id/audio-call` | client, intervenant | `POST /missions/{id}/call-token` (`{token, url, room, expires_in}`) ; LiveKit `Room` (livekit-client) ; Reverb `call.requested` sur `private-mission.{id}` | branché | F3 | Reconnexion auto sur `call.requested` ; micro/couverture speaker ; droits média gérés par le navigateur |
 | `DeliveryValidation.tsx` | `/missions/:id/validation-livraison` | client, intervenant | `POST /missions/{id}/delivery-code/validate` (intervenant, code 6 chiffres) ; client = notice + lien fiche mission | branché | F2 | Pas de `GET …/delivery-code` : le code n'est jamais relisible ; 422 code faux/expiré, 429 quota (code invalidé), 409 hors `en_route` |
-| `OfflineMissions.tsx` | `/mission-offline/:id` | intervenant | `GET /missions` (lecture seule hors connexion) | données factices | F3 | Hors connexion = **lecture seule** des missions ; pas de file d'écriture ni de synchronisation |
+| `OfflineMissions.tsx` | `/mission-offline/:id` | intervenant | `GET /missions` (en ligne) ; repli sur le cache `localStorage` (hors connexion) | branché | F3 | **Lecture seule** : aucune file d'écriture ni synchronisation ; jamais de preuves, codes de remise, `/auth` ni `/payments` en cache |
 
 ## Pages paiement et compte
 
@@ -61,8 +61,8 @@ mission/chat/paiement · **F3** = back-office/appel/PWA hors connexion ·
 
 | Fichier | Route | Rôle | Endpoints nécessaires | État | Phase | Écarts |
 |---|---|---|---|---|---|---|
-| `AdminDashboard.tsx` | `/responsable` | responsable, admin | `GET /backoffice/providers` (file des intervenants, filtre `validation_status`) ; `POST /backoffice/providers/{id}/validate` ; `GET /backoffice/disputes` ; `POST /backoffice/disputes/{id}/decide` ; `GET /backoffice/alerts` ; `POST /backoffice/alerts/{id}/handle` ; `POST /backoffice/users/{id}/restriction` | données factices | F3 | — |
-| `SystemStates.tsx` | `/etats-systeme` | admin | `GET /health` seul côté contrat | données factices | F3 | **Hors périmètre** — endpoint d'état détaillé absent (besoin API) |
+| `AdminDashboard.tsx` | `/responsable` | responsable, admin | `GET /backoffice/providers` (+ `POST …/{id}/validate`) ; `GET /backoffice/alerts` (+ `POST …/{id}/handle`) ; `GET /backoffice/disputes` (+ `POST …/{id}/decide`) ; `POST /backoffice/users/{id}/restriction` | branché | F3 | 3 onglets réels (Comptes/Alertes/Litiges) ; validation intervenant, traitement d'alerte, décision de litige, restriction/lever de compte ; l'onglet « Journal » factice a été retiré (pas d'endpoint) |
+| `SystemStates.tsx` | ~~`/etats-systeme`~~ | — | — | **retiré** | F3 | **Route supprimée de `App.tsx`** : `GET /health` seul existe côté contrat, rien de réel à afficher (fichier conservé) |
 | `Help.tsx` | `/aide` | tous | — | statique | — | Contenu éditorial, pas d'API |
 
 ## Synthèse
@@ -80,13 +80,22 @@ mission/chat/paiement · **F3** = back-office/appel/PWA hors connexion ·
   ReportProblem (litige `POST /payments/{id}/dispute`). Temps réel :
   `laravel-echo` + `pusher-js` sur `private-mission.{id}` (Reverb via
   Nginx `/app/`, auth `POST /api/v1/broadcasting/auth`).
+- **Branchées (F3)** : AdminDashboard (Comptes/Alertes/Litiges sur les
+  endpoints `/backoffice`), AudioCall (`call-token` LiveKit +
+  `livekit-client` + événement `call.requested`), OfflineMissions
+  (lecture seule, `GET /missions` + cache localStorage).
+  `SystemStates` retirée de la navigation (hors périmètre confirmé).
+- **Tests E2E (Playwright)** : `frontend/e2e/parcours.spec.ts` — parcours
+  complet demande → offre → acceptation → mission → chat (politique 428 +
+  message bloqué 422) contre la pile Docker réelle ; comptes jetables
+  créés par `e2e/global-setup.ts` (inscription + OTP + validation
+  back-office), `npm run test:e2e`.
 - ** Partielles** : Welcome (login desktop seul).
-- **Données factices** : **8 pages** restantes après F2, dont **5 hors
-  périmètre** — il ne reste que **F3** : `AudioCall`, `OfflineMissions`,
-  `AdminDashboard` (+ `SystemStates` déjà hors périmètre).
+- **Données factices restantes** : uniquement les pages **hors périmètre**
+  (module S) listées ci-dessous — toutes les pages du contrat sont branchées.
 - **Sans équivalent API (module S)** : `ForgotPassword`, `PaymentMethods`,
-  `Notifications`, `Wallet`, `SystemStates`. (`ReportProblem` est branché :
-  il couvre le litige de paiement, seul cas prévu par le contrat.)
+  `Notifications`, `Wallet`. (`ReportProblem` est branché : il couvre le
+  litige de paiement, seul cas prévu par le contrat.)
 - **2 pages ajoutées en F1** (non prévues dans les 27 d'origine) :
   `ProviderPending.tsx` (`/compte-en-attente`) et `Forbidden.tsx` (`/403`).
 
@@ -104,7 +113,7 @@ phase ultérieure.
 | `PaymentMethods.tsx` | `/moyen-de-paiement` | Aucun endpoint de moyens de paiement (PSP factice côté back) |
 | `Notifications.tsx` | `/notifications` | Ni table ni endpoint de notifications (module S) ; Web Push = F15 non réalisé |
 | `Wallet.tsx` | `/portefeuille` | Pas de `GET /payments` (liste) ; le paiement d'une mission vient du champ `payment` de `GET /missions/{id}` |
-| `SystemStates.tsx` | `/etats-systeme` | `GET /health` seul côté contrat — pas d'endpoint d'état détaillé |
+| `SystemStates.tsx` | ~~`/etats-systeme`~~ (route retirée en F3) | `GET /health` seul côté contrat — pas d'endpoint d'état détaillé |
 
 ## Besoins côté API identifiés en F1
 
