@@ -1,39 +1,72 @@
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import AppShell from "./components/AppShell";
+import OfflinePage from "./components/OfflinePage";
 import { RedirectIfAuthed, RequireAuth, RequireRole, RequireSession } from "./components/Guards";
 import { AuthProvider } from "./auth/AuthContext";
-import Welcome from "./pages/Welcome";
-import AuthPage from "./pages/AuthPage";
-import Otp from "./pages/Otp";
-import ForgotPassword from "./pages/ForgotPassword";
-import RegisterProvider from "./pages/RegisterProvider";
-import ProviderPending from "./pages/ProviderPending";
-import Forbidden from "./pages/Forbidden";
-import ClientHome from "./pages/ClientHome";
-import NewMission from "./pages/NewMission";
-import MyRequests from "./pages/MyRequests";
-import MissionDetail from "./pages/MissionDetail";
-import RequestList from "./pages/RequestList";
-import RequestDetail from "./pages/RequestDetail";
-import MakeOffer from "./pages/MakeOffer";
-import OfflineMissions from "./pages/OfflineMissions";
-import Wallet from "./pages/Wallet";
-import MissionChat from "./pages/MissionChat";
-import AudioCall from "./pages/AudioCall";
-import Notifications from "./pages/Notifications";
-import ReportProblem from "./pages/ReportProblem";
-import Help from "./pages/Help";
-import Profile from "./pages/Profile";
-import PaymentMethods from "./pages/PaymentMethods";
-import Payment from "./pages/Payment";
-import Receipt from "./pages/Receipt";
-import AdminDashboard from "./pages/AdminDashboard";
-import DeliveryValidation from "./pages/DeliveryValidation";
+import { useOnline } from "./lib/useOnline";
+
+// Découpage par route : chaque page devient un chunk chargé à la
+// demande — le bundle initial ne contient que le shell et l'auth.
+const Welcome = lazy(() => import("./pages/Welcome"));
+const AuthPage = lazy(() => import("./pages/AuthPage"));
+const Otp = lazy(() => import("./pages/Otp"));
+const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
+const RegisterProvider = lazy(() => import("./pages/RegisterProvider"));
+const ProviderPending = lazy(() => import("./pages/ProviderPending"));
+const Forbidden = lazy(() => import("./pages/Forbidden"));
+const ClientHome = lazy(() => import("./pages/ClientHome"));
+const NewMission = lazy(() => import("./pages/NewMission"));
+const MyRequests = lazy(() => import("./pages/MyRequests"));
+const MissionDetail = lazy(() => import("./pages/MissionDetail"));
+const RequestList = lazy(() => import("./pages/RequestList"));
+const RequestDetail = lazy(() => import("./pages/RequestDetail"));
+const MakeOffer = lazy(() => import("./pages/MakeOffer"));
+const OfflineMissions = lazy(() => import("./pages/OfflineMissions"));
+const Wallet = lazy(() => import("./pages/Wallet"));
+const MissionChat = lazy(() => import("./pages/MissionChat"));
+const AudioCall = lazy(() => import("./pages/AudioCall"));
+const Notifications = lazy(() => import("./pages/Notifications"));
+const ReportProblem = lazy(() => import("./pages/ReportProblem"));
+const Help = lazy(() => import("./pages/Help"));
+const Profile = lazy(() => import("./pages/Profile"));
+const PaymentMethods = lazy(() => import("./pages/PaymentMethods"));
+const Payment = lazy(() => import("./pages/Payment"));
+const Receipt = lazy(() => import("./pages/Receipt"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
+const DeliveryValidation = lazy(() => import("./pages/DeliveryValidation"));
+
+function RouteFallback() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-white">
+      <p className="text-sm text-[#64748B] font-instrument" aria-busy="true">
+        Chargement…
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Garde hors connexion : sans réseau, TOUTE navigation affiche la page
+ * « hors connexion » — sauf `/mission-offline*`, la seule page conçue
+ * pour le hors ligne (lecture seule, cache IndexedDB). Les actions
+ * d'écriture sont de fait désactivées : elles sont injoignables.
+ */
+function OfflineBoundary({ children }: { children: React.ReactNode }) {
+  const online = useOnline();
+  const { pathname } = useLocation();
+  if (!online && !pathname.startsWith("/mission-offline")) {
+    return <OfflinePage />;
+  }
+  return <>{children}</>;
+}
 
 export default function App() {
   return (
     <AuthProvider>
       <BrowserRouter>
+        <OfflineBoundary>
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           {/* Pages publiques : un utilisateur connecté est renvoyé vers son accueil */}
           <Route path="/" element={<RedirectIfAuthed><Welcome /></RedirectIfAuthed>} />
@@ -106,6 +139,7 @@ export default function App() {
                 </RequireRole>
               }
             />
+            <Route path="/mission-offline" element={<OfflineMissions />} />
             <Route path="/mission-offline/:id" element={<OfflineMissions />} />
             <Route path="/portefeuille" element={<Wallet />} />
             <Route path="/notifications" element={<Notifications />} />
@@ -141,6 +175,8 @@ export default function App() {
             <Route path="/missions/:id/audio-call" element={<AudioCall />} />
           </Route>
         </Routes>
+        </Suspense>
+        </OfflineBoundary>
       </BrowserRouter>
     </AuthProvider>
   );
