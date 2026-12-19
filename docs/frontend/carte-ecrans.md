@@ -38,11 +38,11 @@ mission/chat/paiement · **F3** = back-office/appel/PWA hors connexion ·
 | `RequestList.tsx` | `/demandes` | intervenant | `GET /requests` (demandes `publiee`, filtre `type`) | branché | F1b | `address_private` jamais affichée avant attribution |
 | `RequestDetail.tsx` | `/demande/:id` | client, intervenant | `GET /requests/{id}` ; `GET /requests/{id}/offers` ; `POST /requests/{id}/offers/{offerId}/accept` ; `POST /requests/{id}/cancel` | branché | F1b | Étapes de la mission : `GET /missions/{id}` (pas de route `/steps`) ; offres vides = 200 liste vide |
 | `MakeOffer.tsx` | `/demande/:id/offres` | intervenant | `POST /requests/{id}/offers` ; `GET /requests/{id}` | branché | F1b | 409 (offre déjà déposée / demande fermée), 403, 422 plafond prix (course), 429 gérés |
-| `MissionDetail.tsx` | `/missions/:id` | client, intervenant | `GET /missions/{id}` (étapes + `payment` inclus) ; `POST /missions/{id}/cancel` ; `POST /missions/{id}/delivery-code[/validate]` | données factices | F2 | — |
-| `ConstructionTracking.tsx` | — | client | `GET /missions/{id}` | **fusionné** | F2 | **Fusionné dans `MissionDetail`** : l'affichage « chantier » est le rendu de `MissionDetail` pour une mission de type `construction` — pas de page ni de route séparée |
-| `MissionChat.tsx` | `/missions/:id/chat` | client, intervenant | `GET /missions/{id}/messages` ; `POST /missions/{id}/messages` ; `POST /me/chat-policy/accept` ; WebSocket `/app` (canal `mission.{id}`) | données factices | F2 | Politique anti-contournement : acceptée avant le 1er MESSAGE seulement (428) ; `warnings` masqués |
+| `MissionDetail.tsx` | `/missions/:id` (+ `/chantiers/:id` → même page) | client, intervenant | `GET /missions/{id}` (étapes + `payment` inclus) ; `POST /missions/{id}/cancel` ; `POST /missions/{id}/delivery-code` (client, `en_route`) ; `POST /missions/{id}/steps` (intervenant, multipart + preuves) ; `GET /files/{id}` (preuves authentifiées) ; Reverb `mission.{id}` | branché | F2 | Code de remise affiché une seule fois ; frise = machine à états `GET /missions/{id}.steps` ; client annule depuis `attribuee` ; intervenant déclare `en_cours`/`preuve_deposee`/`en_route` |
+| `ConstructionTracking.tsx` | — | — | — | **fusionné** | F2 | **Page supprimée** : l'API n'expose ni jalons chiffrés ni photos de chantier — la vue construction est `MissionDetail` (route `/chantiers/:id` conservée en alias) |
+| `MissionChat.tsx` | `/missions/:id/chat` | client, intervenant | `GET /missions/{id}/messages` (pagination 20/page) ; `POST /missions/{id}/messages` ; `POST /me/chat-policy/accept` ; Reverb `private-mission.{id}` (événements `message.sent`, `mission.status_changed`) via Echo + `POST /broadcasting/auth` | branché | F2 | 428 → encart « J'accepte la politique » puis renvoi ; 422 coordonnées bloquées ; 409 chat fermé ; `was_masked` affiché ; repli GET si WebSocket indisponible |
 | `AudioCall.tsx` | `/missions/:id/audio-call` | client, intervenant | `POST /missions/{id}/call-token` (jeton LiveKit) | données factices | F3 | Appel LiveKit réel à brancher |
-| `DeliveryValidation.tsx` | `/missions/:id/validation-livraison` | client, intervenant | `POST /missions/{id}/delivery-code` (le CLIENT génère, code affiché une seule fois) ; `POST /missions/{id}/delivery-code/validate` (l'intervenant valide) | données factices | F2 | Pas de `GET …/delivery-code` : le code n'est jamais relisible |
+| `DeliveryValidation.tsx` | `/missions/:id/validation-livraison` | client, intervenant | `POST /missions/{id}/delivery-code/validate` (intervenant, code 6 chiffres) ; client = notice + lien fiche mission | branché | F2 | Pas de `GET …/delivery-code` : le code n'est jamais relisible ; 422 code faux/expiré, 429 quota (code invalidé), 409 hors `en_route` |
 | `OfflineMissions.tsx` | `/mission-offline/:id` | intervenant | `GET /missions` (lecture seule hors connexion) | données factices | F3 | Hors connexion = **lecture seule** des missions ; pas de file d'écriture ni de synchronisation |
 
 ## Pages paiement et compte
@@ -50,10 +50,10 @@ mission/chat/paiement · **F3** = back-office/appel/PWA hors connexion ·
 | Fichier | Route | Rôle | Endpoints nécessaires | État | Phase | Écarts |
 |---|---|---|---|---|---|---|
 | `Wallet.tsx` | `/portefeuille` | client, intervenant | **hors périmètre** : pas de `GET /payments` (liste) ; le paiement d'une mission vient du champ `payment` de `GET /missions/{id}` | données factices | S | Page hors périmètre — à retirer ou refondre sur `Mission.payment` |
-| `Payment.tsx` | `/missions/:id/paiement` | client | `GET /missions/{id}` → `payment` (id, status, amount_xof) ; `POST /payments` ; `POST /payments/{id}/otp` ; `POST /payments/{id}/confirm` | données factices | F2 | — |
+| `Payment.tsx` | `/missions/:id/paiement` | client, intervenant | `GET /missions/{id}` → `payment` ; `GET /payments/{id}` ; `POST /payments` (`Idempotency-Key` obligatoire) ; `POST /payments/{id}/otp` ; `POST /payments/{id}/confirm` ; Reverb `mission.{id}` | branché | F2 | Client : initie le paiement puis confirme la remise (`sequestre` + `livree`) par OTP ; intervenant confirme la réception (`attente_confirmation`) ; clé d'idempotence stable par page |
 | `PaymentMethods.tsx` | `/moyen-de-paiement` | client | **aucun endpoint** (moyens de paiement non gérés par l'API) | données factices | S | **Hors périmètre** — module S : PSP factice côté back |
-| `Receipt.tsx` | `/missions/:id/recu` | client, intervenant | `GET /payments/{id}/receipt` ou `GET /files/{id}` | données factices | F2 | — |
-| `ReportProblem.tsx` | `/missions/:id/report-problem` | client, intervenant | `POST /payments/{id}/dispute` (litige) ; pas de signalement générique | données factices | F2 | Endpoint « signaler un problème » hors paiement absent du contrat |
+| `Receipt.tsx` | `/missions/:id/recu` | client, intervenant | `GET /missions/{id}` → `payment.id` ; `GET /payments/{id}/receipt` (JSON, 409 avant `cloture`) | branché | F2 | Reçu = JSON (pas de PDF) ; écran « pas encore disponible » sur 409 |
+| `ReportProblem.tsx` | `/missions/:id/report-problem` | client, intervenant | `POST /payments/{id}/dispute` (litige, motif libre ≤ 2000) ; `GET /missions/{id}` → `payment.id` | branché | F2 | Pas de signalement hors paiement ; 409 litige déjà ouvert, 422 motif bloqué par la détection |
 | `Profile.tsx` | `/profil` | tous connectés | `GET /me` (pseudo, rôle, statut, `validation_status`, `kind` — **ni e-mail ni téléphone**) ; `DELETE /me` ; `POST /auth/logout` ✅ | branché | F1c | Bandeau « compte restreint » si `restricted_until` dans le futur |
 | `Notifications.tsx` | `/notifications` | tous | **aucun endpoint** de notifications | données factices | S | **Hors périmètre** — module S non réalisé (ni table ni endpoint) |
 
@@ -73,17 +73,20 @@ mission/chat/paiement · **F3** = back-office/appel/PWA hors connexion ·
 - **Branchées (F1c)** : ProviderPending, Profile — session et gardes
   adossées à `GET /me` (`validation_status`, `restricted_until`), plus de
   sonde `GET /requests` ; le jeton seul est persisté.
+- **Branchées (F2)** : MissionDetail (+ `/chantiers/:id` fusionné,
+  `ConstructionTracking.tsx` supprimé), MissionChat (messages + politique
+  428 + Reverb), DeliveryValidation (code client / validation intervenant),
+  Payment (initiation `Idempotency-Key` + OTP), Receipt (JSON, 409 géré),
+  ReportProblem (litige `POST /payments/{id}/dispute`). Temps réel :
+  `laravel-echo` + `pusher-js` sur `private-mission.{id}` (Reverb via
+  Nginx `/app/`, auth `POST /api/v1/broadcasting/auth`).
 - ** Partielles** : Welcome (login desktop seul).
-- **Données factices** : **21 pages** avant F1b (le décompte précédent de 17
-  oubliait `ForgotPassword`, `ConstructionTracking` et autres). Après
-  F1b + F1c et la fusion de `ConstructionTracking` dans `MissionDetail`,
-  il reste **14 pages sur données factices**, dont **5 hors périmètre**
-  (voir section dédiée) — à répartir entre **F2** (missions, chat,
-  paiement, livraison), **F3** (back-office, appel, hors connexion)
-  et **S** (sans équivalent API).
+- **Données factices** : **8 pages** restantes après F2, dont **5 hors
+  périmètre** — il ne reste que **F3** : `AudioCall`, `OfflineMissions`,
+  `AdminDashboard` (+ `SystemStates` déjà hors périmètre).
 - **Sans équivalent API (module S)** : `ForgotPassword`, `PaymentMethods`,
-  `Notifications`, `Wallet`, `SystemStates`, fin du flux `ReportProblem`
-  hors litige de paiement.
+  `Notifications`, `Wallet`, `SystemStates`. (`ReportProblem` est branché :
+  il couvre le litige de paiement, seul cas prévu par le contrat.)
 - **2 pages ajoutées en F1** (non prévues dans les 27 d'origine) :
   `ProviderPending.tsx` (`/compte-en-attente`) et `Forbidden.tsx` (`/403`).
 

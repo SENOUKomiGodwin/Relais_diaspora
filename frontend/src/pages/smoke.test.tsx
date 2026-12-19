@@ -13,7 +13,6 @@ import ClientHome from "./ClientHome";
 import NewMission from "./NewMission";
 import MyRequests from "./MyRequests";
 import MissionDetail from "./MissionDetail";
-import ConstructionTracking from "./ConstructionTracking";
 import RequestList from "./RequestList";
 import RequestDetail from "./RequestDetail";
 import MakeOffer from "./MakeOffer";
@@ -55,7 +54,6 @@ const pages: Record<string, { Page: () => React.JSX.Element; entry: Entry }> = {
   NewMission: { Page: NewMission, entry: { pathname: "/nouvelle-mission" } },
   MyRequests: { Page: MyRequests, entry: { pathname: "/mes-demandes" } },
   MissionDetail: { Page: MissionDetail, entry: DETAIL },
-  ConstructionTracking: { Page: ConstructionTracking, entry: { pathname: "/chantiers/1" } },
   RequestList: { Page: RequestList, entry: { pathname: "/demandes" } },
   RequestDetail: { Page: RequestDetail, entry: { pathname: "/demande/1" } },
   MakeOffer: { Page: MakeOffer, entry: { pathname: "/demande/1/offres" } },
