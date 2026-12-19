@@ -217,3 +217,68 @@ export const api = {
   delete: <P extends ApiPath>(path: P, options?: CallOptions<P, "delete">) =>
     call("delete", path, options),
 };
+
+/**
+ * POST multipart/form-data (étapes de mission avec preuves images).
+ * Le navigateur fixe lui-même le Content-Type avec la boundary.
+ */
+export async function postForm<P extends ApiPath, M extends HttpMethod>(
+  method: M,
+  path: P,
+  form: FormData,
+  options: Pick<CallOptions<P, M>, "params"> = {},
+): Promise<ApiResult<SuccessJson<Operation<P, M>>>> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  const token = getToken();
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let url = `${BASE_URL}${resolvePath(path, options.params)}`;
+  let response: Response;
+  try {
+    response = await fetch(url, { method: method.toUpperCase(), headers, body: form });
+  } catch {
+    throw new ApiError(0, "Serveur injoignable. Vérifiez votre connexion ou réessayez plus tard.", {
+      code: "NETWORK_ERROR",
+    });
+  }
+
+  if (response.status === 401) {
+    clearToken();
+    onUnauthorized?.();
+    throw await parseError(response);
+  }
+  if (!response.ok) throw await parseError(response);
+
+  const json = (await response.json()) as Record<string, unknown> & { warnings?: unknown };
+  const warnings = Array.isArray(json.warnings)
+    ? json.warnings.filter((w): w is string => typeof w === "string")
+    : [];
+  return { data: json as SuccessJson<Operation<P, M>>, warnings };
+}
+
+/**
+ * Télécharge un fichier privé (`GET /files/{id}`) en Blob authentifié :
+ * les balises `<img>` ne peuvent pas porter le jeton Bearer.
+ * L'appelant doit révoquer l'URL objet créée.
+ */
+export async function downloadFile(fileId: string): Promise<Blob> {
+  const token = getToken();
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}/files/${encodeURIComponent(fileId)}`, { headers });
+  } catch {
+    throw new ApiError(0, "Serveur injoignable. Vérifiez votre connexion ou réessayez plus tard.", {
+      code: "NETWORK_ERROR",
+    });
+  }
+  if (response.status === 401) {
+    clearToken();
+    onUnauthorized?.();
+    throw await parseError(response);
+  }
+  if (!response.ok) throw await parseError(response);
+  return response.blob();
+}

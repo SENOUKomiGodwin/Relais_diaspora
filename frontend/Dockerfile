@@ -13,6 +13,12 @@ COPY . .
 ARG VITE_API_URL=/api/v1
 ENV VITE_API_URL=${VITE_API_URL}
 
+# Clé publique de l'app Reverb (protocole Pusher) — doit être égale à
+# REVERB_APP_KEY côté backend ; sans ARG, le code retombe sur la valeur
+# documentée dans frontend/src/lib/realtime.ts.
+ARG VITE_REVERB_APP_KEY=
+ENV VITE_REVERB_APP_KEY=${VITE_REVERB_APP_KEY}
+
 RUN npm run build
 
 # Étape 2 : même image Nginx non-root que le service `nginx` du compose.
