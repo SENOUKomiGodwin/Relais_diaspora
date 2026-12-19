@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
+    "idb": "8.0.4",
     "laravel-echo": "^2.6.3",
     "livekit-client": "^2.26.3",
     "lucide-react": "^1.87.0",
@@ -33,6 +34,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "autoprefixer": "^10.7.1",
+    "fake-indexeddb": "6.2.9",
     "jsdom": "^31.3.0",
     "oxlint": "^1.94.0",
     "postcss": "^8.5.34",
