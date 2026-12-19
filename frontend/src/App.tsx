@@ -13,7 +13,6 @@ import ClientHome from "./pages/ClientHome";
 import NewMission from "./pages/NewMission";
 import MyRequests from "./pages/MyRequests";
 import MissionDetail from "./pages/MissionDetail";
-import ConstructionTracking from "./pages/ConstructionTracking";
 import RequestList from "./pages/RequestList";
 import RequestDetail from "./pages/RequestDetail";
 import MakeOffer from "./pages/MakeOffer";
@@ -80,7 +79,10 @@ export default function App() {
               }
             />
             <Route path="/missions/:id" element={<MissionDetail />} />
-            <Route path="/chantiers/:id" element={<ConstructionTracking />} />
+            {/* ConstructionTracking fusionné : l'API n'a pas de jalons
+                chiffrés ni de photos de chantier — la vue construction
+                est MissionDetail (étapes + preuves). */}
+            <Route path="/chantiers/:id" element={<MissionDetail />} />
             <Route
               path="/demandes"
               element={

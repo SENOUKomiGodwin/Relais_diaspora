@@ -93,6 +93,10 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        # Clé publique Reverb (identique à REVERB_APP_KEY) injectée dans
+        # le bundle au build ; le code a aussi un repli documenté.
+        VITE_REVERB_APP_KEY: ${REVERB_APP_KEY:-}
     image: ${FRONTEND_IMAGE:-relais/frontend:latest}
     volumes:
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro

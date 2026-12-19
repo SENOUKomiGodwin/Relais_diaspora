@@ -14,7 +14,9 @@
   },
   "dependencies": {
     "@tanstack/react-query": "^5.108.4",
+    "laravel-echo": "^2.6.3",
     "lucide-react": "^1.87.0",
+    "pusher-js": "^8.6.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-phone-number-input": "^3.4.18",
