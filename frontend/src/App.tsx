@@ -28,7 +28,6 @@ import PaymentMethods from "./pages/PaymentMethods";
 import Payment from "./pages/Payment";
 import Receipt from "./pages/Receipt";
 import AdminDashboard from "./pages/AdminDashboard";
-import SystemStates from "./pages/SystemStates";
 import DeliveryValidation from "./pages/DeliveryValidation";
 
 export default function App() {
@@ -124,7 +123,9 @@ export default function App() {
                 </RequireRole>
               }
             />
-            <Route path="/etats-systeme" element={<SystemStates />} />
+            {/* SystemStates retiré : le contrat n'expose que GET /health,
+                pas d'endpoint d'état détaillé — la page montrait des
+                données fictives (hors périmètre, voir carte-ecrans.md). */}
             <Route path="/missions/:id/validation-livraison" element={<DeliveryValidation />} />
           </Route>
 

@@ -11,6 +11,7 @@ import {
   MessageSquare,
   Ban,
   ShieldCheck,
+  Phone,
 } from "lucide-react";
 import { api, ApiError, downloadFile, postForm } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
@@ -202,6 +203,7 @@ export default function MissionDetail() {
   const [codeError, setCodeError] = useState<string | null>(null);
   const [cancelConfirm, setCancelConfirm] = useState(false);
   const [cancelBusy, setCancelBusy] = useState(false);
+  const [incomingCall, setIncomingCall] = useState<{ pseudo: string } | null>(null);
 
   const isClient = role === "client";
   const isProvider = role === "intervenant";
@@ -231,6 +233,9 @@ export default function MissionDetail() {
     const sub = subscribeMission(id, {
       onStatusChanged: () => {
         void load();
+      },
+      onCallRequested: (payload) => {
+        setIncomingCall({ pseudo: payload.caller.pseudo });
       },
     });
     return () => sub.stop();
@@ -316,6 +321,34 @@ export default function MissionDetail() {
         </Link>
         <h1 className="font-jakarta text-lg font-semibold text-[#0F172A]">Mission #{id?.slice(0, 8)}</h1>
       </header>
+
+      {incomingCall && (
+        <div
+          role="alert"
+          className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-[#BFDBFE] bg-[#EFF6FF] px-4 py-3"
+        >
+          <p className="flex items-center gap-2 text-sm font-medium text-[#1E40AF] font-instrument">
+            <Phone size={16} aria-hidden="true" />
+            {incomingCall.pseudo} vous appelle…
+          </p>
+          <div className="flex items-center gap-2">
+            <Link
+              to={`${base}/audio-call`}
+              className="flex min-h-[40px] items-center rounded-xl bg-[#1E40AF] px-3 text-xs font-medium text-white font-instrument"
+            >
+              Répondre
+            </Link>
+            <button
+              type="button"
+              onClick={() => setIncomingCall(null)}
+              aria-label="Ignorer l'appel"
+              className="flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-[#1E40AF]"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
 
       <section>
         <p className="text-xs font-semibold uppercase tracking-wide text-[#1E40AF] font-instrument">
