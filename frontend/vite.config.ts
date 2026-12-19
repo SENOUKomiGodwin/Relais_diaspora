@@ -1,5 +1,5 @@
 /// <reference types="vitest/config" />
-import { defineConfig } from "vite";
+import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 
@@ -42,6 +42,8 @@ export default defineConfig({
 
   test: {
     environment: "jsdom",
+    // Les specs Playwright (e2e/) ont leur propre runner.
+    exclude: [...configDefaults.exclude, "e2e/**"],
   },
 
   server: {
