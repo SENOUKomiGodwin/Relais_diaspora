@@ -349,6 +349,14 @@ export default function RequestDetail() {
                     {busyOfferId === offer.id ? "Choix en cours…" : "Choisir cette offre"}
                   </button>
                 )}
+                {offer.status === "acceptee" && offer.mission_id && (
+                  <Link
+                    to={`/missions/${offer.mission_id}`}
+                    className="mt-3 flex min-h-[44px] w-full items-center justify-center rounded-xl bg-[#047857] px-4 text-sm font-medium text-white font-instrument"
+                  >
+                    Voir la mission
+                  </Link>
+                )}
               </li>
             ))}
           </ul>

@@ -21,6 +21,7 @@ class OfferResource extends JsonResource
         return [
             'id' => $offer->id,
             'request_id' => $offer->request_id,
+            'mission_id' => $offer->mission_id,
             'provider' => new PublicUserResource($this->whenLoaded('provider')),
             'price_xof' => $offer->price_xof,
             'delay_hours' => $offer->delay_hours,

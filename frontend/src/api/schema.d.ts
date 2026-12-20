@@ -2321,6 +2321,8 @@ export interface components {
             id?: string;
             /** Format: uuid */
             request_id?: string;
+            /** Format: uuid */
+            mission_id?: string | null;
             provider?: components["schemas"]["PublicUser"];
             price_xof?: number;
             delay_hours?: number;
