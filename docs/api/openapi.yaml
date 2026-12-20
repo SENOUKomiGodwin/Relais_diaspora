@@ -1339,6 +1339,7 @@ components:
       properties:
         id: { type: string, format: uuid }
         request_id: { type: string, format: uuid }
+        mission_id: { type: string, format: uuid, nullable: true }
         provider: { $ref: '#/components/schemas/PublicUser' }
         price_xof: { type: integer }
         delay_hours: { type: integer }
